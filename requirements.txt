@@ -1,0 +1,24 @@
+# Stage 0+ core (local). Heavy GPU training runs on Colab per project plan.
+numpy>=1.24
+scipy>=1.11
+matplotlib>=3.8
+pandas>=2.0
+seaborn>=0.13
+tqdm>=4.66
+joblib>=1.3
+PyYAML>=6.0
+Pillow>=10.0
+opencv-python-headless>=4.8
+
+# ML / CV (install torch for your platform from https://pytorch.org if needed)
+torch>=2.1
+torchvision>=0.16
+torchinfo>=1.8
+ultralytics>=8.1
+scikit-learn>=1.3
+statsmodels>=0.14
+
+# Later stages
+mesa>=2.1
+
+# Colab-only (optional locally): diffusers, transformers, accelerate

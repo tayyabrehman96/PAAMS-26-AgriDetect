@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Animal Intruders — Evidence Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --panel: #12151c;
+      --border: #252a35;
+      --text: #e6edf3;
+      --muted: #8b9cb3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, Segoe UI, Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex; align-items: center; gap: 16px; padding: 14px 18px;
+      border-bottom: 1px solid var(--border); background: #0f1218;
+      position: sticky; top: 0; z-index: 5;
+    }
+    header h1 { font-size: 16px; margin: 0; letter-spacing: 0.02em; }
+    header p { margin: 0; font-size: 12px; color: var(--muted); }
+    .badge {
+      margin-left: auto; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 12px;
+      border: 1px solid var(--border); background: #1a2030; color: var(--muted);
+    }
+    .badge.alert { background: #3a1212; border-color: #7f1d1d; color: #fecaca; }
+    main {
+      display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; padding: 14px;
+      max-width: 1180px; margin: 0 auto;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+    .farm-wrap {
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--border);
+      background: #0b0f14;
+    }
+    .farm-wrap svg { display: block; width: 100%; height: auto; max-height: 420px; }
+    .zone-label { font-size: 11px; font-weight: 700; fill: #f8fafc; paint-order: stroke fill; stroke: rgba(15,23,42,0.85); stroke-width: 0.45px; }
+    .muted { font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .syn-preview { margin-top: 8px; }
+    .syn-preview img {
+      max-width: 100%; max-height: 180px; border-radius: 10px; border: 1px solid var(--border);
+      display: none; object-fit: contain; background: #0b0d10;
+    }
+    .syn-preview img.on { display: block; }
+    .file-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; font-size: 12px; }
+    input[type="file"] { font-size: 11px; color: var(--muted); max-width: 100%; }
+    .gauge-wrap { margin-top: 10px; }
+    .gauge {
+      height: 18px; border-radius: 999px; border: 1px solid var(--border); overflow: hidden; background: #0b0d10;
+    }
+    .gauge > div { height: 100%; width: 0%; transition: width 0.25s ease, background 0.25s ease; }
+    .bar { margin-top: 8px; }
+    .bar label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .bar .track { height: 10px; border-radius: 999px; background: #0b0d10; border: 1px solid var(--border); overflow: hidden; }
+    .bar .fill { height: 100%; width: 0%; transition: width 0.2s ease; }
+    .geo .fill { background: linear-gradient(90deg, #38bdf8, #60a5fa); }
+    .vis .fill { background: linear-gradient(90deg, #a78bfa, #c4b5fd); }
+    .coord .fill { background: linear-gradient(90deg, #34d399, #fbbf24, #f87171); }
+    .log {
+      height: 200px; overflow-y: auto; font-family: ui-monospace, Consolas, monospace; font-size: 11px;
+      background: #0b0d10; border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+    }
+    .log div { padding: 3px 0; border-bottom: 1px dashed #1f2633; color: #cbd5e1; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+    .controls label { font-size: 12px; color: var(--muted); }
+    .btn {
+      border: 1px solid var(--border); background: #1a2030; color: var(--text);
+      padding: 7px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 12px;
+    }
+    .btn:hover { border-color: #3b4458; }
+    .species { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; font-size: 12px; }
+    .species span { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: #0b0d10; }
+    fieldset { border: 1px solid var(--border); border-radius: 10px; margin: 0; padding: 8px 10px; }
+    legend { font-size: 11px; color: var(--muted); padding: 0 6px; }
+    .fusion { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="range"] { width: 180px; }
+    code.path { font-size: 10px; color: #93c5fd; word-break: break-all; }
+    .warn {
+      background: #3a2a12; border: 1px solid #92400e; color: #fed7aa;
+      border-radius: 10px; padding: 10px 12px; font-size: 12px; margin-bottom: 10px; line-height: 1.45;
+    }
+    .warn code { color: #fde68a; }
+    .fine-model-banner {
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.5;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .fine-model-banner.on {
+      display: block;
+      background: #14532d;
+      border: 1px solid #22c55e;
+      color: #bbf7d0;
+    }
+    .fine-model-banner.off {
+      display: block;
+      background: #450a0a;
+      border: 1px solid #b91c1c;
+      color: #fecaca;
+    }
+    .fine-model-banner code { font-weight: 500; opacity: 0.95; }
+    .det-wrap {
+      position: relative; display: inline-block; width: 100%; max-width: 100%;
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #0b0d10;
+    }
+    .det-wrap img { display: block; width: 100%; height: auto; }
+    .det-overlay {
+      position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    .feed-meta { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+    .feed-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; font-size: 12px; }
+    .behavior-pill {
+      display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; background: #1e3a5f; border: 1px solid #3b82f6; color: #bfdbfe;
+    }
+    .taxonomy-note { font-size: 11px; color: var(--muted); line-height: 1.55; margin: 0 0 10px; }
+    /* Single “tower cam” frame: synthetic or real val frames look like farm DVR footage */
+    .farm-cam {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: #0b0d10;
+      margin-top: 4px;
+    }
+    .farm-cam-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px;
+      font-size: 11px;
+      color: #94a3b8;
+      border-bottom: 1px solid var(--border);
+      background: #10141b;
+    }
+    .farm-cam-top strong { color: #e2e8f0; font-weight: 700; }
+    .farm-cam-rec {
+      color: #cbd5e1; font-weight: 700; letter-spacing: 0.08em; font-size: 10px;
+      animation: none;
+    }
+    .farm-cam-rec.sim-mode {
+      color: #fb923c;
+      animation: none;
+      letter-spacing: 0.1em;
+    }
+    .farm-cam-clock {
+      font-size: 11px; color: #94a3b8; font-weight: 500;
+    }
+    .farm-cam-screen {
+      position: relative;
+      background: #000;
+    }
+    .farm-cam-screen .det-wrap {
+      border-radius: 0;
+      border: none;
+      max-height: none;
+    }
+    .farm-cam-screen .det-wrap img {
+      filter: none;
+      max-height: min(52vh, 440px);
+    }
+    .farm-cam-vignette {
+      display: none;
+    }
+    .farm-cam-ts {
+      display: none;
+    }
+    .farm-cam-ts .ts-line1 {
+      font-size: clamp(11px, 1.9vw, 14px);
+      color: #fecaca;
+      text-shadow: 0 0 6px #000, 0 1px 3px #000;
+      font-weight: 700;
+    }
+    .farm-cam-ts .ts-line2 {
+      font-size: clamp(10px, 1.5vw, 12px);
+      color: #fdba74;
+      text-shadow: 0 0 5px #000;
+      max-width: 100%;
+      word-break: break-word;
+    }
+    .optional-block {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #0d1117;
+      overflow: hidden;
+    }
+    .optional-block summary {
+      cursor: pointer;
+      list-style: none;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      background: #10141b;
+    }
+    .optional-block summary::-webkit-details-marker { display: none; }
+    .optional-block .optional-body { padding: 12px; border-top: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Animal Intruders — Evidence Dashboard</h1>
+      <p>Paper-facing view over local artifacts: sampled validation frames, optional YOLO boxes, optional auxiliary crop-species labels, and clearly marked simulation/proxy signals.</p>
+    </div>
+    <div id="alertBadge" class="badge">DCS: --</div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div id="fileProtoWarn" class="warn" style="display:none;">
+        Opened as <code>file://</code> — the browser cannot load your dataset. Run
+        <code>python ui/dashboard_server.py</code> from the project root, then open
+        <strong>http://127.0.0.1:8742/dashboard.html</strong> to see real images, boxes, and metrics.
+      </div>
+      <div id="apiErr" class="warn" style="display:none;"></div>
+      <div id="fineModelBanner" class="fine-model-banner" role="status" aria-live="polite"></div>
+
+      <p id="taxonomyNote" class="taxonomy-note" style="display:none;"></p>
+
+      <h2>Evidence frame</h2>
+      <p class="muted" style="margin:0 0 8px;">
+        One window for <strong>validation photos</strong> or <strong>SDXL synthetics</strong>. This is a sampled frame viewer from local files,
+        not a live CCTV stream and not a field deployment feed.
+      </p>
+      <fieldset style="margin:0 0 8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;">
+        <legend style="font-size:11px;color:var(--muted);">Frame source</legend>
+        <label style="margin-right:12px;"><input type="radio" name="feedSource" value="processed" checked /> Validation photos + YOLO or ground-truth boxes</label>
+        <label style="margin-right:12px;"><input type="radio" name="feedSource" value="synthetic" /> SDXL synthetics (folder-ground-truth behavior)</label>
+        <label><input type="radio" name="feedSource" value="sim" /> MAS simulation metrics only (tail <code class="path">results/live_sim.jsonl</code>)</label>
+      </fieldset>
+      <div class="feed-row">
+        <label><input type="checkbox" id="useYolo" /> Use YOLO weights (if installed)</label>
+        <span id="yoloHint" class="muted"></span>
+        <button type="button" class="btn" id="nextFrameBtn">Next frame</button>
+      </div>
+      <div id="behaviorBadge" class="behavior-pill" style="display:none;"></div>
+
+      <div class="farm-cam" aria-label="Farm field camera">
+        <div class="farm-cam-top">
+          <span><strong>FRAME</strong> · sampled from repo artifacts</span>
+          <span class="farm-cam-rec" id="farmCamRec">DATA</span>
+          <span id="farmCamClock" class="farm-cam-clock">not live video</span>
+        </div>
+        <div class="farm-cam-screen">
+          <div class="det-wrap">
+            <img id="feedImg" alt="Farm camera frame" style="object-fit:contain;width:100%;height:auto;background:#0b0d10;" />
+            <svg id="feedSvg" class="det-overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div class="farm-cam-vignette" aria-hidden="true"></div>
+          <div class="farm-cam-ts">
+            <span id="farmCamTsLine1" class="ts-line1"></span>
+            <span id="farmCamTsLine2" class="ts-line2"></span>
+          </div>
+        </div>
+      </div>
+      <p id="feedStatus" class="feed-meta">Connecting…</p>
+
+      <details class="optional-block">
+        <summary>Optional illustrative zone heatmap (not a real GPS field map)</summary>
+        <div class="optional-body">
+          <p class="muted" style="margin:0 0 8px;">
+            This panel is only a rough visual aid. The tinted zones are inferred from horizontal position in the current frame and the global DCS,
+            not from true camera calibration, GPS, or surveyed farm geometry.
+          </p>
+          <div class="file-row" style="margin-bottom:8px;">
+            <button type="button" class="btn" id="mapBtn">Choose reference image</button>
+            <input id="mapPick" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+            <span class="muted">Default: <code class="path">ui/assets/farm-aerial.png</code></span>
+          </div>
+          <div class="farm-wrap">
+            <svg viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-label="Illustrative zone heatmap">
+              <defs>
+                <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-opacity="0.4"/>
+                </filter>
+              </defs>
+              <image id="farmBaseImg" href="assets/farm-aerial.png" xlink:href="assets/farm-aerial.png" x="0" y="0" width="800" height="400" preserveAspectRatio="xMidYMid slice"/>
+              <rect width="800" height="400" fill="#0b1220" opacity="0.14" pointer-events="none"/>
+              <path id="zonePatch0" d="M30 230 L240 225 L230 360 L35 365 Z" fill="#6ee7b7" opacity="0.55" stroke="#14532d" stroke-width="1.5" filter="url(#softShadow)"/>
+              <path id="zonePatch1" d="M245 222 L400 218 L395 355 L248 358 Z" fill="#6ee7b7" opacity="0.55" stroke="#14532d" stroke-width="1.5"/>
+              <path id="zonePatch2" d="M405 216 L505 214 L500 350 L408 352 Z" fill="#6ee7b7" opacity="0.55" stroke="#14532d" stroke-width="1.5"/>
+              <path id="zonePatch3" d="M30 372 L395 360 L390 392 L32 398 Z" fill="#6ee7b7" opacity="0.5" stroke="#14532d" stroke-width="1.5"/>
+              <path id="zonePatch4" d="M585 230 L770 238 L765 385 L595 378 Z" fill="#6ee7b7" opacity="0.55" stroke="#14532d" stroke-width="1.5"/>
+              <text x="120" y="300" text-anchor="middle" class="zone-label">Zone 1</text>
+              <text x="320" y="295" text-anchor="middle" class="zone-label">Zone 2</text>
+              <text x="450" y="285" text-anchor="middle" class="zone-label">Zone 3</text>
+              <text x="210" y="385" text-anchor="middle" class="zone-label">Zone 4</text>
+              <text x="680" y="315" text-anchor="middle" class="zone-label">Zone 5</text>
+              <text id="zoneDcs0" x="120" y="318" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" paint-order="stroke fill" stroke="rgba(15,23,42,0.75)" stroke-width="0.4px">DCS —</text>
+              <text id="zoneDcs1" x="320" y="313" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" paint-order="stroke fill" stroke="rgba(15,23,42,0.75)" stroke-width="0.4px">DCS —</text>
+              <text id="zoneDcs2" x="450" y="303" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" paint-order="stroke fill" stroke="rgba(15,23,42,0.75)" stroke-width="0.4px">DCS —</text>
+              <text id="zoneDcs3" x="210" y="368" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" paint-order="stroke fill" stroke="rgba(15,23,42,0.75)" stroke-width="0.4px">DCS —</text>
+              <text id="zoneDcs4" x="680" y="333" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" paint-order="stroke fill" stroke="rgba(15,23,42,0.75)" stroke-width="0.4px">DCS —</text>
+            </svg>
+          </div>
+        </div>
+      </details>
+
+      <div class="gauge-wrap">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px;">
+          <span>DCS gauge (0–100)</span><span id="dcsVal">0</span>
+        </div>
+        <div class="gauge"><div id="dcsFill"></div></div>
+      </div>
+
+      <div class="bar geo"><label><span id="geoCaption">Signal source</span><span id="geoLab">0</span></label><div class="track"><div class="fill" id="geoFill"></div></div></div>
+      <div class="bar vis"><label><span id="visCaption">Vision source</span><span id="visLab">0</span></label><div class="track"><div class="fill" id="visFill"></div></div></div>
+      <div class="bar coord"><label><span>Learned / coordinator fusion DCS</span><span id="coordLab">0</span></label><div class="track"><div class="fill" id="coordFill"></div></div></div>
+
+      <fieldset style="margin-top:12px;">
+        <legend>Fusion config</legend>
+        <div class="fusion">
+          <label><input type="radio" name="fusion" value="A" /> A Vision-only</label>
+          <label><input type="radio" name="fusion" value="B" /> B Geophone-only</label>
+          <label><input type="radio" name="fusion" value="C" /> C Rule fusion 0.5/0.5</label>
+          <label><input type="radio" name="fusion" value="D" checked /> D Learned / coordinator fusion</label>
+        </div>
+      </fieldset>
+
+      <div class="controls">
+        <label>Threshold <input id="thr" type="range" min="0" max="100" value="55" /></label>
+        <span id="thrVal" style="min-width:32px;">55</span>
+        <button class="btn" id="pauseBtn">Pause</button>
+        <button class="btn" id="clearBtn">Clear</button>
+      </div>
+
+      <h2 style="margin-top:14px;">Synthetic data (Stage 2 — SDXL)</h2>
+      <p class="muted" style="margin-top:0;">
+        Colab saved AI images under <code class="path">data/synthetic/</code> with folders
+        <strong>digging</strong>, <strong>pecking</strong>, <strong>walking</strong>, <strong>no_threat</strong>.
+        The live dashboard does <strong>not</strong> auto-load those files (browser security on <code>file://</code>).
+        Use <strong>Preview</strong> to open one PNG/JPEG from your PC, or open the folder in Explorer to browse all synthetics.
+      </p>
+      <p class="muted" style="margin-top:0;">
+        <strong>Next for synthetics in training:</strong> draw boxes in Roboflow (or similar) → export YOLO labels → merge into <code class="path">data/processed/</code> → re-run Colab YOLO training.
+      </p>
+      <div class="file-row">
+        <button type="button" class="btn" id="synBtn">Preview synthetic image</button>
+        <input id="synPick" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+        <span class="muted">Pick a file from <code class="path">data\synthetic\…</code></span>
+      </div>
+      <div class="syn-preview"><img id="synImg" alt="Synthetic preview" /></div>
+    </section>
+
+    <section class="card">
+      <h2>Event stream</h2>
+      <div class="log" id="log"></div>
+      <h2 style="margin-top:12px;">6-class detector / risk head</h2>
+      <p class="muted" style="margin:0 0 6px;">These are the current detector classes used by the local pipeline and fusion gauges. They are coarse pooled outputs, not guaranteed exact species IDs.</p>
+      <div class="species" id="species"></div>
+      <h2 style="margin-top:14px;">Auxiliary crop-species model</h2>
+      <p class="muted" style="margin:0 0 6px;">Exploratory second-stage names from <code class="path">results/fine_classifier/best.pt</code>. Useful for inspection, but not the primary paper metric path.</p>
+      <div class="species" id="speciesFine"></div>
+      <p id="speciesFineHint" class="muted" style="display:none;margin-top:8px;"></p>
+    </section>
+  </main>
+
+  <script>
+    let CLASS_NAMES = ["wild_boar","deer","rabbit","rodent","crow","pigeon"];
+    let CLASS_DISPLAY_LABELS = [];
+    const logEl = document.getElementById("log");
+    const speciesEl = document.getElementById("species");
+    const dcsFill = document.getElementById("dcsFill");
+    const dcsVal = document.getElementById("dcsVal");
+    const geoFill = document.getElementById("geoFill");
+    const visFill = document.getElementById("visFill");
+    const coordFill = document.getElementById("coordFill");
+    const geoLab = document.getElementById("geoLab");
+    const visLab = document.getElementById("visLab");
+    const coordLab = document.getElementById("coordLab");
+    const alertBadge = document.getElementById("alertBadge");
+    const thr = document.getElementById("thr");
+    const thrVal = document.getElementById("thrVal");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const synBtn = document.getElementById("synBtn");
+    const synPick = document.getElementById("synPick");
+    const synImg = document.getElementById("synImg");
+    const mapBtn = document.getElementById("mapBtn");
+    const mapPick = document.getElementById("mapPick");
+    const farmBaseImg = document.getElementById("farmBaseImg");
+    const fileProtoWarn = document.getElementById("fileProtoWarn");
+    const apiErr = document.getElementById("apiErr");
+    const feedImg = document.getElementById("feedImg");
+    const feedSvg = document.getElementById("feedSvg");
+    const feedStatus = document.getElementById("feedStatus");
+    const useYolo = document.getElementById("useYolo");
+    const yoloHint = document.getElementById("yoloHint");
+    const nextFrameBtn = document.getElementById("nextFrameBtn");
+    const taxonomyNote = document.getElementById("taxonomyNote");
+    const behaviorBadge = document.getElementById("behaviorBadge");
+    const geoCaption = document.getElementById("geoCaption");
+    const visCaption = document.getElementById("visCaption");
+    const farmCamClock = document.getElementById("farmCamClock");
+    const farmCamRec = document.getElementById("farmCamRec");
+    const farmCamTsLine1 = document.getElementById("farmCamTsLine1");
+    const farmCamTsLine2 = document.getElementById("farmCamTsLine2");
+
+    const API_BASE = (location.protocol === "http:" || location.protocol === "https:")
+      ? (location.origin || "")
+      : "";
+
+    if (location.protocol === "file:") {
+      fileProtoWarn.style.display = "block";
+    }
+
+    mapBtn.addEventListener("click", function () { mapPick.click(); });
+    mapPick.addEventListener("change", function () {
+      const f = mapPick.files && mapPick.files[0];
+      if (!f || !farmBaseImg) return;
+      const r = new FileReader();
+      r.onload = function () {
+        const url = String(r.result || "");
+        farmBaseImg.setAttribute("href", url);
+        farmBaseImg.setAttributeNS("http://www.w3.org/1999/xlink", "href", url);
+      };
+      r.readAsDataURL(f);
+    });
+
+    synBtn.addEventListener("click", function () { synPick.click(); });
+    synPick.addEventListener("change", function () {
+      const f = synPick.files && synPick.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = function () {
+        synImg.src = String(r.result || "");
+        synImg.classList.add("on");
+      };
+      r.readAsDataURL(f);
+    });
+
+    const counts = {};
+    const fineCounts = {};
+    function prettySpecies(slug) {
+      if (!slug) return "";
+      return String(slug).replace(/_/g, " ").split(/\s+/).map(function (w) {
+        return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : "";
+      }).filter(Boolean).join(" ");
+    }
+    function renderFineSpecies() {
+      const el = document.getElementById("speciesFine");
+      if (!el) return;
+      el.innerHTML = "";
+      const keys = Object.keys(fineCounts).sort();
+      if (keys.length === 0) {
+        const row = document.createElement("span");
+        row.style.gridColumn = "1 / -1";
+        row.innerHTML = "<span class='muted'>(auxiliary species counts appear only when frames have boxes and the crop model is enabled)</span>";
+        el.appendChild(row);
+        return;
+      }
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const row = document.createElement("span");
+        row.innerHTML = "<span>" + k + "</span><strong>" + fineCounts[k] + "</strong>";
+        el.appendChild(row);
+      }
+    }
+    function ensureCountKeys() {
+      for (const c of CLASS_NAMES) {
+        if (counts[c] === undefined) counts[c] = 0;
+      }
+      for (const k of Object.keys(counts)) {
+        if (!CLASS_NAMES.includes(k)) delete counts[k];
+      }
+    }
+    ensureCountKeys();
+    renderFineSpecies();
+    function renderSpecies() {
+      speciesEl.innerHTML = "";
+      for (let i = 0; i < CLASS_NAMES.length; i++) {
+        const c = CLASS_NAMES[i];
+        const row = document.createElement("span");
+        const left = document.createElement("span");
+        left.appendChild(document.createTextNode(c));
+        const sub = CLASS_DISPLAY_LABELS[i];
+        if (sub) {
+          const sm = document.createElement("small");
+          sm.style.color = "#8b9cb3";
+          sm.style.display = "block";
+          sm.style.fontWeight = "400";
+          sm.style.marginTop = "2px";
+          sm.textContent = sub;
+          left.appendChild(sm);
+        }
+        const rt = document.createElement("strong");
+        rt.textContent = String(counts[c] != null ? counts[c] : 0);
+        row.appendChild(left);
+        row.appendChild(rt);
+        speciesEl.appendChild(row);
+      }
+    }
+    renderSpecies();
+
+    function fusionMode() {
+      const r = document.querySelector("input[name='fusion']:checked");
+      return r ? r.value : "D";
+    }
+
+    function fuse(mode, dig, vmax, vboar, vcrow) {
+      const geo = dig * 100;
+      const vis = Math.max(vboar, vcrow * 0.9) * 100;
+      if (mode === "A") return vis;
+      if (mode === "B") return geo;
+      if (mode === "C") return 0.5 * vis + 0.5 * geo;
+      let dcs = 42 + 38 * dig + 22 * Math.max(vboar, vcrow) + 8 * Math.sin(dig * Math.PI);
+      return Math.max(0, Math.min(100, dcs));
+    }
+
+    function dcsColor(t) {
+      if (t < 45) return "linear-gradient(90deg, #34d399, #22c55e)";
+      if (t < 70) return "linear-gradient(90deg, #fbbf24, #f59e0b)";
+      return "linear-gradient(90deg, #fb7185, #ef4444)";
+    }
+
+    /** Map DCS 0–100 to zone fill (readable on aerial photo) */
+    function zoneFillRgb(d) {
+      if (d < 38) return { fill: "#6ee7b7", stroke: "#14532d", op: 0.52 };
+      if (d < 62) return { fill: "#fcd34d", stroke: "#92400e", op: 0.58 };
+      return { fill: "#fca5a5", stroke: "#991b1b", op: 0.62 };
+    }
+
+    const zoneDcsEls = [
+      document.getElementById("zoneDcs0"),
+      document.getElementById("zoneDcs1"),
+      document.getElementById("zoneDcs2"),
+      document.getElementById("zoneDcs3"),
+      document.getElementById("zoneDcs4"),
+    ];
+
+    function pushLog(text) {
+      const line = document.createElement("div");
+      line.textContent = text;
+      logEl.prepend(line);
+      while (logEl.children.length > 45) logEl.removeChild(logEl.lastChild);
+    }
+
+    let paused = false;
+    let pollTimer = null;
+    let lastIw = 800;
+    let lastIh = 400;
+
+    function clearFeedOverlay() {
+      while (feedSvg.firstChild) feedSvg.removeChild(feedSvg.firstChild);
+    }
+
+    function drawDetections(detections, iw, ih) {
+      clearFeedOverlay();
+      lastIw = iw || 800;
+      lastIh = ih || 400;
+      feedSvg.setAttribute("viewBox", "0 0 " + lastIw + " " + lastIh);
+      feedSvg.setAttribute("preserveAspectRatio", "none");
+      const palette = ["#f87171", "#fb923c", "#fbbf24", "#a3e635", "#38bdf8", "#c084fc"];
+      for (let i = 0; i < detections.length; i++) {
+        const d = detections[i];
+        const xy = d.xyxyn;
+        if (!xy || xy.length < 4) continue;
+        const x1 = xy[0] * lastIw, y1 = xy[1] * lastIh, x2 = xy[2] * lastIw, y2 = xy[3] * lastIh;
+        const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        r.setAttribute("x", String(Math.min(x1, x2)));
+        r.setAttribute("y", String(Math.min(y1, y2)));
+        r.setAttribute("width", String(Math.abs(x2 - x1)));
+        r.setAttribute("height", String(Math.abs(y2 - y1)));
+        const cid = Number(d.class_id) || 0;
+        r.setAttribute("fill", "none");
+        r.setAttribute("stroke", palette[cid % palette.length]);
+        r.setAttribute("stroke-width", String(Math.max(2, Math.round(lastIw / 400))));
+        feedSvg.appendChild(r);
+        const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        t.setAttribute("x", String(Math.min(x1, x2) + 4));
+        t.setAttribute("y", String(Math.min(y1, y2) + 18));
+        t.setAttribute("fill", "#f8fafc");
+        t.setAttribute("font-size", String(Math.max(11, Math.round(lastIw / 55))));
+        t.setAttribute("font-weight", "700");
+        t.setAttribute("paint-order", "stroke");
+        t.setAttribute("stroke", "#0f172a");
+        t.setAttribute("stroke-width", "3");
+        let line;
+        if (d.species_name || d.fine_label) {
+          const nm = d.species_name ? String(d.species_name) : prettySpecies(d.fine_label);
+          const fp = d.fine_conf != null ? (Number(d.fine_conf) * 100).toFixed(0) + "%" : "";
+          line = nm + (fp ? " " + fp : "");
+        } else {
+          const osd = d.osd_label ? String(d.osd_label) : "";
+          const mc = d.model_class ? String(d.model_class) : (d.name ? String(d.name) : "");
+          const pct = (Number(d.conf) * 100).toFixed(0) + "%";
+          line = osd ? (osd + " " + pct) : (mc + " " + pct);
+        }
+        t.textContent = line;
+        feedSvg.appendChild(t);
+      }
+    }
+
+    function feedSourceValue() {
+      const r = document.querySelector("input[name='feedSource']:checked");
+      return r ? r.value : "processed";
+    }
+
+    function refreshFarmCamClock() {
+      if (!farmCamClock) return;
+      farmCamClock.textContent = "not live video";
+    }
+    refreshFarmCamClock();
+
+    function resetFarmCamPicture() {
+      if (!feedImg) return;
+      feedImg.style.opacity = "1";
+      feedImg.style.filter = "";
+    }
+
+    /** DVR-style on-screen text: line1 = wall-clock, line2 = source / clip id */
+    function updateFarmCamOverlay(line1, line2, badgeText, altMode) {
+      if (farmCamTsLine1) farmCamTsLine1.textContent = line1 || "";
+      if (farmCamTsLine2) farmCamTsLine2.textContent = line2 || "";
+      if (farmCamRec) {
+        farmCamRec.textContent = (badgeText || "DATA").replace(/^●\s*/, "");
+        farmCamRec.classList.toggle("sim-mode", !!altMode);
+      }
+    }
+
+    function frameBadge(data) {
+      if (!data) return { text: "● DATA", alt: false };
+      if (data.frame_kind === "synthetic") {
+        if (String(data.mode || "").indexOf("+yolo") >= 0) return { text: "● SYNTH+YOLO", alt: true };
+        return { text: "● SYNTH", alt: true };
+      }
+      if (data.frame_kind === "processed") {
+        if (data.mode === "yolo") return { text: "● YOLO", alt: false };
+        if (data.mode === "labels") return { text: "● GT", alt: true };
+      }
+      return { text: "● DATA", alt: false };
+    }
+
+    function updateFarmCamFromFrame(data) {
+      resetFarmCamPicture();
+      const d = new Date();
+      const line1 = d.toLocaleString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
+      let line2 = "";
+      if (data.frame_kind === "synthetic" && data.behavior) {
+        line2 = "SRC: SDXL / " + String(data.behavior) + " · " + String(data.mode || "") + " · " + String(data.image_stem || "").slice(0, 36);
+      } else {
+        line2 = "SRC: validation · " + String(data.mode || "") + " · " + String(data.image_stem || "").slice(0, 40);
+      }
+      if (data.source_file_mtime) {
+        line2 += " · file " + String(data.source_file_mtime);
+      }
+      const badge = frameBadge(data);
+      updateFarmCamOverlay(line1, line2, badge.text, badge.alt);
+    }
+
+    function zoneDcsFromDetections(dcs, detections) {
+      const zd = [dcs, dcs, dcs, dcs, dcs];
+      if (!detections || !detections.length) return zd;
+      const w = [0, 0, 0, 0, 0];
+      for (let i = 0; i < detections.length; i++) {
+        const xy = detections[i].xyxyn;
+        if (!xy || xy.length < 4) continue;
+        const cx = (xy[0] + xy[2]) / 2;
+        const zi = Math.min(4, Math.max(0, Math.floor(cx * 5)));
+        w[zi] += Number(detections[i].conf) || 0;
+      }
+      const m = Math.max.apply(null, w.concat([1e-6]));
+      for (let i = 0; i < 5; i++) {
+        zd[i] = Math.max(0, Math.min(100, dcs + 38 * (w[i] / m)));
+      }
+      return zd;
+    }
+
+    async function fetchJson(path) {
+      const r = await fetch(API_BASE + path, { cache: "no-store" });
+      if (!r.ok) throw new Error(r.status + " " + r.statusText);
+      return r.json();
+    }
+
+    let lastSimSeq = null;
+
+    async function applyFrame() {
+      if (!API_BASE) {
+        feedStatus.textContent = "Waiting for HTTP server (see yellow banner).";
+        return;
+      }
+      if (feedSourceValue() === "sim") {
+        return;
+      }
+      apiErr.style.display = "none";
+      try {
+        const yolo = useYolo && useYolo.checked ? "1" : "0";
+        const src = feedSourceValue();
+        const data = await fetchJson("/api/next_frame?yolo=" + yolo + "&source=" + encodeURIComponent(src));
+        if (data.error) {
+          apiErr.textContent = data.error;
+          apiErr.style.display = "block";
+          feedStatus.textContent = data.error;
+          updateFarmCamOverlay("", "SRC: (no frame) · " + String(data.error).slice(0, 120), "● DATA", true);
+          return;
+        }
+        const iw = Number(data.imagew) || 800;
+        const ih = Number(data.imageh) || 400;
+        feedImg.src = API_BASE + data.image + "?t=" + Date.now();
+        feedImg.onload = function () {
+          drawDetections(data.detections || [], iw, ih);
+        };
+        drawDetections(data.detections || [], iw, ih);
+
+        const dig = Number(data.geo_dig);
+        const vmax = Number(data.vision.max_p);
+        const vboar = Number(data.vision.boar);
+        const vcrow = Number(data.vision.crow);
+        const mode = fusionMode();
+        const dcs = fuse(mode, dig, vmax, vboar, vcrow);
+        const threshold = Number(thr.value);
+        const alert = dcs > threshold;
+
+        const sp = String(data.vision.argmax || "");
+        const dlist = data.detections || [];
+        for (let j = 0; j < dlist.length; j++) {
+          const det = dlist[j];
+          const nm = String(det.name || "");
+          if (nm && counts[nm] !== undefined) counts[nm] += 1;
+          if (det.fine_label || det.species_name) {
+            const pk = det.species_name ? String(det.species_name) : prettySpecies(det.fine_label);
+            if (pk) fineCounts[pk] = (fineCounts[pk] || 0) + 1;
+          }
+        }
+        if (!dlist.length && sp && counts[sp] !== undefined) counts[sp] += 1;
+        renderSpecies();
+        renderFineSpecies();
+
+        geoFill.style.width = (dig * 100).toFixed(1) + "%";
+        visFill.style.width = (vmax * 100).toFixed(1) + "%";
+        coordFill.style.width = dcs.toFixed(1) + "%";
+        dcsFill.style.width = dcs.toFixed(1) + "%";
+        dcsFill.style.background = dcsColor(dcs);
+
+        geoLab.textContent = (dig * 100).toFixed(0);
+        visLab.textContent = (vmax * 100).toFixed(0);
+        coordLab.textContent = dcs.toFixed(0);
+        dcsVal.textContent = dcs.toFixed(1);
+
+        const zds = zoneDcsFromDetections(dcs, data.detections || []);
+        for (let i = 0; i < 5; i++) {
+          const patch = document.getElementById("zonePatch" + i);
+          const st = zoneFillRgb(zds[i]);
+          patch.setAttribute("fill", st.fill);
+          patch.setAttribute("stroke", st.stroke);
+          patch.setAttribute("opacity", String(st.op));
+          if (zoneDcsEls[i]) zoneDcsEls[i].textContent = "DCS " + zds[i].toFixed(0);
+        }
+
+        alertBadge.classList.toggle("alert", alert);
+        alertBadge.textContent = "DCS " + dcs.toFixed(0) + (alert ? " | above " + threshold : " | below " + threshold);
+
+        const nbox = (data.detections || []).length;
+        if (data.behavior) {
+          behaviorBadge.style.display = "inline-block";
+          behaviorBadge.textContent = "Behavior source: synthetic folder ground truth = " + String(data.behavior);
+        } else {
+          behaviorBadge.style.display = "none";
+        }
+        if (data.frame_kind === "synthetic") {
+          geoCaption.textContent = "Dig signal (from SDXL folder name)";
+          visCaption.textContent = data.mode === "synthetic_folder+yolo"
+            ? "Vision: YOLO predictions on synthetic frame"
+            : "Vision: synthetic behavior proxy (no detector boxes)";
+        } else {
+          geoCaption.textContent = "Geophone proxy (filename-based stub until hardware)";
+          visCaption.textContent = data.mode === "yolo"
+            ? "Vision: YOLO predictions on validation frame"
+            : "Vision: ground-truth playback boxes from validation labels";
+        }
+        const dsum = String(data.detection_summary || "");
+        const auxSum = String(data.aux_species_summary || "");
+        const dbg = data.fine_species_debug;
+        const prov = data.provenance || {};
+        let dbgStr = "";
+        if (dbg && typeof dbg.detection_count === "number") {
+          dbgStr =
+            " · aux species on boxes " + String(dbg.fine_species_labeled) + "/" + String(dbg.detection_count);
+          if (data.fine_classifier_loaded && dbg.detection_count > 0 && dbg.fine_species_labeled < dbg.detection_count) {
+            dbgStr += " (some boxes detector-only)";
+          }
+          if (!data.fine_classifier_loaded && dbg.detection_count > 0) {
+            dbgStr += " (auxiliary crop-species model disabled)";
+          }
+        }
+        feedStatus.textContent =
+          String(data.frame_kind || "") + " · " + String(data.mode) +
+          " · " + String(nbox) + " box(es) · coarse: " + (dsum || "—") +
+          (auxSum && auxSum !== "no auxiliary species labels" ? " · aux: " + auxSum : "") +
+          " · boxes=" + String(prov.vision_boxes || "unknown") +
+          " · geo=" + String(prov.geophone || "unknown") +
+          dbgStr +
+          " · stem " + String(data.image_stem || "") +
+          " · " + String(data.geo_note || "") +
+          (data.vision_note ? " · " + String(data.vision_note) : "");
+
+        updateFarmCamFromFrame(data);
+
+        const dbgLog =
+          dbg && typeof dbg.fine_species_labeled === "number"
+            ? " | fine " + String(dbg.fine_species_labeled) + "/" + String(dbg.detection_count)
+            : "";
+        pushLog(
+          "[" + new Date().toLocaleTimeString() + "] " + String(data.frame_kind || "") +
+          " " + String(data.mode) +
+          (data.behavior ? " beh=" + data.behavior : "") +
+          " | fusion " + mode +
+          " | DCS " + dcs.toFixed(1) +
+          " | " + nbox + " det | coarse " + (dsum || "—") +
+          (auxSum && auxSum !== "no auxiliary species labels" ? " | aux " + auxSum : "") +
+          " | fusion-top " + sp +
+          dbgLog +
+          (alert ? " | ALERT" : "")
+        );
+      } catch (e) {
+        const msg = (e && e.message) ? e.message : String(e);
+        apiErr.textContent = "API unreachable: " + msg + ". Start python ui/dashboard_server.py from the repo root.";
+        apiErr.style.display = "block";
+        feedStatus.textContent = apiErr.textContent;
+      }
+    }
+
+    function zoneDcsFromSim(dcs, threat) {
+      const zd = [dcs, dcs, dcs, dcs, dcs];
+      const bump = threat ? 14 : 0;
+      for (let i = 0; i < 5; i++) {
+        zd[i] = Math.max(0, Math.min(100, dcs + bump * (i % 2) + (i - 2) * 4));
+      }
+      return zd;
+    }
+
+    async function applySimTick() {
+      if (!API_BASE) return;
+      if (feedSourceValue() !== "sim") return;
+      apiErr.style.display = "none";
+      try {
+        const data = await fetchJson("/api/sim_tick");
+        if (!data.ok) {
+          apiErr.textContent = data.message || "Sim unavailable";
+          apiErr.style.display = "block";
+          feedStatus.textContent = data.message || "Sim unavailable";
+          clearFeedOverlay();
+          feedImg.style.opacity = "0.22";
+          feedImg.style.filter = "grayscale(1)";
+          updateFarmCamOverlay("", "SRC: MAS sim · " + String(data.message || "").slice(0, 100), "● SIM", true);
+          return;
+        }
+        const ev = data.event;
+        const seq = ev.seq != null ? ev.seq : ev.t;
+        if (seq === lastSimSeq) {
+          return;
+        }
+        lastSimSeq = seq;
+
+        const dig = Number(ev.geo_dig);
+        const vmax = Number(ev.vision_max);
+        const vboar = Number(ev.vision_boar);
+        const vcrow = Number(ev.vision_crow);
+        const mode = fusionMode();
+        const dcs = fuse(mode, dig, vmax, vboar, vcrow);
+        const threshold = Number(thr.value);
+        const alert = dcs > threshold;
+        const threat = !!ev.threat;
+        const sp = String(ev.species_argmax || "");
+        if (sp && counts[sp] !== undefined) counts[sp] += 1;
+        renderSpecies();
+
+        geoFill.style.width = (dig * 100).toFixed(1) + "%";
+        visFill.style.width = (vmax * 100).toFixed(1) + "%";
+        coordFill.style.width = dcs.toFixed(1) + "%";
+        dcsFill.style.width = dcs.toFixed(1) + "%";
+        dcsFill.style.background = dcsColor(dcs);
+        geoLab.textContent = (dig * 100).toFixed(0);
+        visLab.textContent = (vmax * 100).toFixed(0);
+        coordLab.textContent = dcs.toFixed(0);
+        dcsVal.textContent = dcs.toFixed(1);
+
+        const zds = zoneDcsFromSim(dcs, threat);
+        for (let i = 0; i < 5; i++) {
+          const patch = document.getElementById("zonePatch" + i);
+          const st = zoneFillRgb(zds[i]);
+          patch.setAttribute("fill", st.fill);
+          patch.setAttribute("stroke", st.stroke);
+          patch.setAttribute("opacity", String(st.op));
+          if (zoneDcsEls[i]) zoneDcsEls[i].textContent = "DCS " + zds[i].toFixed(0);
+        }
+
+        alertBadge.classList.toggle("alert", alert);
+        alertBadge.textContent = "DCS " + dcs.toFixed(0) + (alert ? " | above " + threshold : " | below " + threshold);
+
+        behaviorBadge.style.display = "none";
+        geoCaption.textContent = "Geophone (MAS sim stream)";
+        visCaption.textContent = "Vision (MAS sim stream)";
+        clearFeedOverlay();
+        feedImg.style.opacity = "0.22";
+        feedImg.style.filter = "grayscale(1)";
+        const d = new Date();
+        updateFarmCamOverlay(
+          d.toLocaleString(undefined, {
+            weekday: "short",
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hour12: false,
+          }),
+          "SRC: MAS sim · seq " + String(seq) + " · " + String(data.path || "") + " · threat=" + String(threat),
+          "● SIM",
+          true
+        );
+        feedStatus.textContent =
+          "MAS JSONL seq " + String(seq) +
+          " · " + String(data.path || "") +
+          " · threat=" + String(threat) +
+          " · DCS with your fusion " + mode + "=" + dcs.toFixed(1) +
+          " (geo/vision from stream; no camera frame in this mode)";
+
+        pushLog(
+          "[" + new Date().toLocaleTimeString() + "] sim seq=" + String(seq) +
+          " threat=" + String(threat) +
+          " | fusion " + mode +
+          " | DCS " + dcs.toFixed(1) +
+          " | " + sp +
+          (alert ? " | ALERT" : "")
+        );
+      } catch (e) {
+        const msg = (e && e.message) ? e.message : String(e);
+        apiErr.textContent = "Sim API: " + msg;
+        apiErr.style.display = "block";
+      }
+    }
+
+    function pollDashboard() {
+      if (paused) return;
+      if (feedSourceValue() === "sim") applySimTick();
+      else applyFrame();
+    }
+
+    async function bootApi() {
+      if (!API_BASE) {
+        feedStatus.textContent = "Open via http://127.0.0.1:8742/dashboard.html after starting the local server.";
+        return;
+      }
+      try {
+        const h = await fetchJson("/api/health");
+        if (Array.isArray(h.class_names) && h.class_names.length) {
+          CLASS_NAMES = h.class_names.slice();
+        }
+        if (Array.isArray(h.class_display_labels) && h.class_display_labels.length) {
+          CLASS_DISPLAY_LABELS = h.class_display_labels.slice();
+        }
+        ensureCountKeys();
+        renderSpecies();
+        const yoloArtifacts = Array.isArray(h.yolo_artifacts) ? h.yolo_artifacts : [];
+        const yoloArtifactNames = yoloArtifacts.map(function (x) { return String(x.name || ""); }).filter(Boolean);
+        yoloHint.textContent =
+          (h.yolo_loaded
+            ? "YOLO weights loaded from " + String(h.yolo_weights_path || h.yolo_chosen_path || "(resolved path unavailable)") + ". "
+            : yoloArtifacts.length
+              ? "YOLO artifacts found (" + yoloArtifactNames.join(", ") + ") but not loaded yet. "
+              : "No local YOLO best.pt — processed frames use ground-truth validation boxes. ") +
+          (h.fine_classifier_loaded
+            ? "Auxiliary crop-species model loaded. "
+            : h.fine_classifier_weights_path
+              ? "Auxiliary crop-species weights at " + String(h.fine_classifier_weights_path) + " but not loaded — check torch. "
+              : "No auxiliary crop-species model — detector classes only. ") +
+          (h.exp1_available
+            ? "Exp1 1D-CNN artifact present at " + String(h.exp1_weights_path || "results/exp1/best_model.pt") +
+              " (" + String((h.exp1_class_names || []).join(", ")) + "). "
+            : "No local Exp1 1D-CNN artifact detected. ") +
+          (Array.isArray(h.paper_behavior_class_names) && h.paper_behavior_class_names.length
+            ? "Paper target behaviors: " + String(h.paper_behavior_class_names.join(", ")) + ". "
+            : "") +
+          "SDXL images: " + String(h.synthetic_images != null ? h.synthetic_images : "?") +
+          ". Sim JSONL: " + String(h.sim_jsonl || "results/live_sim.jsonl") +
+          (h.sim_has_rows ? " (has data)" : " (empty — start streamer)");
+        useYolo.disabled = !h.yolo_loaded || feedSourceValue() === "sim";
+        if (h.taxonomy_note) {
+          taxonomyNote.textContent = h.taxonomy_note;
+          taxonomyNote.style.display = "block";
+        }
+        const banner = document.getElementById("fineModelBanner");
+        if (banner) {
+          banner.classList.remove("on", "off");
+          if (h.fine_classifier_loaded) {
+            banner.classList.add("on");
+            banner.innerHTML =
+              "Auxiliary crop-species model is <strong>ON</strong> — boxes may show exploratory names from the crop classifier " +
+              "when a frame has detector boxes. These labels are useful for inspection, but the paper-facing DCS/fusion path still uses the 6-class detector outputs.";
+          } else {
+            banner.classList.add("off");
+            const wp = h.fine_classifier_weights_path
+              ? "Weights file exists at <code class=\"path\">" + String(h.fine_classifier_weights_path) +
+                "</code> but loading failed — check the server terminal and PyTorch. "
+              : "Put <code class=\"path\">results/fine_classifier/best.pt</code> in the repo (train via " +
+                "<code class=\"path\">tools/train_fine_classifier.py</code>) and restart the server. ";
+            banner.innerHTML =
+              "<strong>Auxiliary crop-species labels are OFF.</strong> The dashboard still works with detector classes only. " +
+              "This does not block the paper-facing 6-class path; it only removes the exploratory second-stage names. " + wp;
+          }
+        }
+        const fineHintEl = document.getElementById("speciesFineHint");
+        if (fineHintEl) {
+          if (h.fine_classifier_loaded) {
+            fineHintEl.style.display = "block";
+            fineHintEl.textContent =
+              "Auxiliary crop-species model is enabled. Treat these names as exploratory labels on top of detector boxes, not as the primary paper metric.";
+          } else {
+            fineHintEl.style.display = "block";
+            fineHintEl.textContent =
+              "Auxiliary crop-species model not loaded — you will only see detector classes on boxes. " +
+              "Train with tools/train_fine_classifier.py and keep results/fine_classifier/best.pt, then restart this server.";
+          }
+        }
+        feedStatus.textContent = "Dashboard connected — choose a frame source and inspect sampled results.";
+        await pollDashboard();
+        pollTimer = setInterval(pollDashboard, 1000);
+      } catch (e) {
+        feedStatus.textContent = "Health check failed — is dashboard_server.py running on port 8742?";
+        apiErr.textContent = (e && e.message) ? e.message : String(e);
+        apiErr.style.display = "block";
+      }
+    }
+
+    thr.addEventListener("input", () => { thrVal.textContent = thr.value; });
+    pauseBtn.addEventListener("click", () => {
+      paused = !paused;
+      pauseBtn.textContent = paused ? "Resume" : "Pause";
+    });
+    nextFrameBtn.addEventListener("click", function () {
+      if (feedSourceValue() === "sim") applySimTick();
+      else applyFrame();
+    });
+    document.querySelectorAll("input[name='feedSource']").forEach(function (el) {
+      el.addEventListener("change", function () {
+        lastSimSeq = null;
+        fetchJson("/api/health").then(function (h) {
+          useYolo.disabled = feedSourceValue() === "sim" || !h.yolo_loaded;
+        }).catch(function () {
+          useYolo.disabled = feedSourceValue() === "sim";
+        });
+        resetFarmCamPicture();
+        if (feedSourceValue() === "sim") applySimTick();
+        else applyFrame();
+      });
+    });
+    clearBtn.addEventListener("click", () => {
+      logEl.innerHTML = "";
+      ensureCountKeys();
+      for (const c of CLASS_NAMES) counts[c] = 0;
+      for (const k of Object.keys(fineCounts)) delete fineCounts[k];
+      renderSpecies();
+      renderFineSpecies();
+    });
+
+    thrVal.textContent = thr.value;
+    bootApi();
+  </script>
+</body>
+</html>

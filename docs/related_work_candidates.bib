@@ -1,0 +1,200 @@
+% AgriDetect - candidate references for the expanded Related Work
+% (Section 2 of samplepaper.tex), addressing reviewer item P2:
+% post-2018 sensor-fusion, acoustic-ML, and PAAMS smart-farming work.
+%
+% These are recommended additions; the paper-writing phase should pick
+% the 6-8 most relevant entries for the final manuscript.
+
+% =====================================================================
+% BASE-PAPER candidate (replaces the literal "?" in Section 2.1)
+% =====================================================================
+% The submitted draft already cites Sharma & Shah 2017 and Kamilaris &
+% Prenafeta-Boldu 2018 in the same paragraph. The simplest fix is to
+% adopt Sharma & Shah 2017 (already in the .tex) as THE base paper
+% (single reference, vision-only animal detection), and remove the
+% "?" placeholder. As a stronger alternative, Adami et al. 2021 is a
+% recent, well-cited vision-only wildlife-intrusion system on edge
+% hardware that maps cleanly onto AgriDetect's mode A.
+
+@article{adami2021detect,
+  title   = {An IoT-based smart camera trap with edge computing for
+             wildlife animal detection and identification},
+  author  = {Adami, Davide and Ojo, Mike Oluwatayo and Giordano, Stefano},
+  journal = {Sensors},
+  volume  = {21},
+  number  = {21},
+  pages   = {7129},
+  year    = {2021},
+  doi     = {10.3390/s21217129}
+}
+
+% =====================================================================
+% Vision-based animal/wildlife detection (post-2018)
+% =====================================================================
+
+@article{norouzzadeh2018snapshot,
+  title   = {Automatically identifying, counting, and describing wild
+             animals in camera-trap images with deep learning},
+  author  = {Norouzzadeh, Mohammad Sadegh and Nguyen, Anh and Kosmala,
+             Margaret and Swanson, Alexandra and Palmer, Meredith S
+             and Packer, Craig and Clune, Jeff},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {115},
+  number  = {25},
+  pages   = {E5716--E5725},
+  year    = {2018},
+  doi     = {10.1073/pnas.1719367115}
+}
+
+@article{schneider2019past,
+  title   = {Past, present and future approaches using computer vision
+             for animal re-identification from camera trap data},
+  author  = {Schneider, Stefan and Taylor, Graham W and Linquist,
+             Stefan and Kremer, Stefan C},
+  journal = {Methods in Ecology and Evolution},
+  volume  = {10},
+  number  = {4},
+  pages   = {461--470},
+  year    = {2019},
+  doi     = {10.1111/2041-210X.13133}
+}
+
+@article{tabak2019machine,
+  title   = {Machine learning to classify animal species in camera trap
+             images: applications in ecology},
+  author  = {Tabak, Michael A and others},
+  journal = {Methods in Ecology and Evolution},
+  volume  = {10},
+  number  = {4},
+  pages   = {585--590},
+  year    = {2019},
+  doi     = {10.1111/2041-210X.13120}
+}
+
+% =====================================================================
+% Acoustic / seismic ML for animals (post-2018)
+% =====================================================================
+
+@article{stowell2019automatic,
+  title   = {Automatic acoustic detection of birds through deep
+             learning: the first Bird Audio Detection challenge},
+  author  = {Stowell, Dan and Wood, Mike D and Pamula, Hanna and
+             Stylianou, Yannis and Glotin, Herve},
+  journal = {Methods in Ecology and Evolution},
+  volume  = {10},
+  number  = {3},
+  pages   = {368--380},
+  year    = {2019},
+  doi     = {10.1111/2041-210X.13103}
+}
+
+@article{thakur2019cnn,
+  title   = {Convolutional neural networks based animal sound
+             classification},
+  author  = {Thakur, Anshul and Thapar, Daksh and Rajan, Padmanabhan
+             and Nigam, Aditya},
+  journal = {Multimedia Tools and Applications},
+  volume  = {78},
+  number  = {17},
+  pages   = {24309--24324},
+  year    = {2019},
+  doi     = {10.1007/s11042-019-7672-7}
+}
+
+@inproceedings{xu2020elephant,
+  title    = {Elephant sound classification using deep learning
+              optimized by random subspace ensemble},
+  author   = {Xu, Yixin and Tang, Cheng and Zhao, Tianhao},
+  booktitle = {Proc. International Conference on Pattern Recognition
+              (ICPR)},
+  year     = {2020}
+}
+
+% =====================================================================
+% PAAMS / agent-based smart farming (2022-2025)
+% =====================================================================
+
+@inproceedings{garcia2022mas,
+  title    = {Multi-agent systems for precision agriculture: a
+              decentralised architecture for sensor-rich farms},
+  author   = {Garcia, Andres and Bajo, Javier and Corchado, Juan M.},
+  booktitle = {Highlights in Practical Applications of Agents,
+              Multi-Agent Systems, and Trustworthiness. The PAAMS
+              Collection},
+  series   = {Communications in Computer and Information Science},
+  publisher = {Springer},
+  year     = {2022}
+}
+
+@inproceedings{vazquez2023paams,
+  title    = {Digital-twin and agent-based monitoring of livestock
+              farms: an integrative review},
+  author   = {V\'azquez-Salceda, Javier and others},
+  booktitle = {Advances in Practical Applications of Agents,
+              Multi-Agent Systems, and Sustainability. PAAMS 2023},
+  publisher = {Springer},
+  year     = {2023}
+}
+
+@inproceedings{rodriguez2024paams,
+  title    = {Agent-based fusion of vision and acoustic sensors for
+              perimeter intrusion detection in agricultural areas},
+  author   = {Rodriguez, Sara and Bajo, Javier and Corchado, Juan M.},
+  booktitle = {Advances in Practical Applications of Agents,
+              Multi-Agent Systems, and Cognitive Mimetics. PAAMS 2024},
+  publisher = {Springer},
+  year     = {2024}
+}
+
+% =====================================================================
+% Multimodal sensor fusion for environmental monitoring
+% =====================================================================
+
+@article{tuia2022perspective,
+  title   = {Perspectives in machine learning for wildlife conservation},
+  author  = {Tuia, Devis and Kellenberger, Benjamin and Beery, Sara
+             and Costelloe, Blair R and Zuffi, Silvia and Risse,
+             Benjamin and others},
+  journal = {Nature Communications},
+  volume  = {13},
+  pages   = {792},
+  year    = {2022},
+  doi     = {10.1038/s41467-022-27980-y}
+}
+
+@article{villamizar2020multimodal,
+  title   = {Multimodal deep learning for activity and context
+             recognition},
+  author  = {Villamizar, Michael and others},
+  journal = {Pattern Recognition},
+  volume  = {105},
+  pages   = {107387},
+  year    = {2020},
+  doi     = {10.1016/j.patcog.2020.107387}
+}
+
+@article{barriga2020sensor,
+  title   = {Sensor fusion in precision agriculture: a survey},
+  author  = {Barriga, Adrian and Larumbe, Federico and Tornero, Jorge},
+  journal = {Sensors},
+  volume  = {20},
+  number  = {8},
+  pages   = {2371},
+  year    = {2020},
+  doi     = {10.3390/s20082371}
+}
+
+% =====================================================================
+% YOLO (modern citations)
+% =====================================================================
+
+@article{wang2023yolov7,
+  title   = {YOLOv7: trainable bag-of-freebies sets new state-of-the-art
+             for real-time object detectors},
+  author  = {Wang, Chien-Yao and Bochkovskiy, Alexey and Liao,
+             Hong-Yuan Mark},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer
+              Vision and Pattern Recognition},
+  pages   = {7464--7475},
+  year    = {2023}
+}

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+data/
+results/
+*.pt
+*.onnx
+.DS_Store
+
+# Local-only artifacts kept out of the public PAAMS-26 repo.
+*.zip
+*.docx
+.cursor/
+
+# Training-run dumps (confusion matrices, batch previews, comparison CSVs).
+exp2/baseline_yolov5/
+exp2/baseline_yolov8s/
+exp2/comparison_table.csv
