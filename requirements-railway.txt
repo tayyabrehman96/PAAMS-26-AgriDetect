@@ -1,0 +1,8 @@
+# Railway / Docker dashboard image: lightweight HTTP server + dashboard UI.
+# YOLO / torch / ultralytics are omitted here for faster builds and smaller RAM.
+# Optional on-platform inference: bake weights into the image or mount a volume,
+# then extend this file with torch + ultralytics and set ANIMAL_INTRUDERS_YOLO.
+
+numpy>=1.24
+PyYAML>=6.0
+Pillow>=10.0

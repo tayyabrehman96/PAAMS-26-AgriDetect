@@ -5,7 +5,10 @@ from data/processed so the browser can show real validation frames with labeled 
 Run from repo root (recommended):
   python ui/dashboard_server.py
 
-Then open: http://127.0.0.1:8742/dashboard.html
+Then open: http://127.0.0.1:8742/dashboard.html (root / redirects to /dashboard.html).
+
+Railway / Docker: Railway sets the PORT environment variable; bind defaults to 0.0.0.0 when PORT is set.
+Use ANIMAL_INTRUDERS_HOST / ANIMAL_INTRUDERS_PORT to override when needed.
 
 Optional model inference (if weights exist on disk):
   set ANIMAL_INTRUDERS_YOLO=path/to/best.pt
@@ -76,8 +79,13 @@ SYNTH_BEHAVIORS = ("digging", "pecking", "walking", "no_threat")
 VAL_IMAGES = PROCESSED / "valid" / "images"
 VAL_LABELS = PROCESSED / "valid" / "labels"
 UI_DIR = Path(__file__).resolve().parent
-HOST = os.environ.get("ANIMAL_INTRUDERS_HOST", "127.0.0.1")
-PORT = int(os.environ.get("ANIMAL_INTRUDERS_PORT", "8742"))
+# Railway / containers set PORT and expect binding on all interfaces.
+_PORT_RAW = os.environ.get("PORT") or os.environ.get("ANIMAL_INTRUDERS_PORT") or "8742"
+PORT = int(_PORT_RAW)
+HOST = os.environ.get(
+    "ANIMAL_INTRUDERS_HOST",
+    "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1",
+)
 
 _MODEL = None
 _FINE_CLF = None
@@ -703,6 +711,13 @@ class DashboardHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
+
+        if path in ("/", ""):
+            self.send_response(302)
+            self.send_header("Location", "/dashboard.html")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
 
         if path == "/api/health":
             n_syn = len(_collect_synthetic_images())

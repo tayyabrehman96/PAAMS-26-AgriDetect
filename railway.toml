@@ -1,0 +1,11 @@
+# Deploy on Railway: https://railway.com/dashboard
+# New Project → Deploy from GitHub → select repo → Railway picks Dockerfile + this file.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+healthcheckPath = "/api/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
