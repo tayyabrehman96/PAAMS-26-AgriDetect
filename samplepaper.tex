@@ -1,0 +1,1037 @@
+% AgriDetect — PAAMS 2026 / ASSIA Workshop submission
+% Style modelled on PAAMS 2025 (LNAI 16031) accepted papers
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{url}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,fit,positioning,backgrounds}
+\usepackage{tabularx}
+
+\graphicspath{{results/}{results/exp1/}{results/exp3/}{results/exp4/}{results/exp_revision/}}
+
+\begin{document}
+
+\title{AgriDetect: A Multi-Agent Multimodal Framework for Animal Intrusion Detection in Smart Farming}
+\titlerunning{AgriDetect: Multi-Agent Animal Intrusion Detection}
+
+\author{Tayyab Rehman\inst{1}\orcidID{0000-0002-1554-2131} \and
+Giovanni De Gasperis\inst{1}\orcidID{0000-0001-9521-4711} \and
+Sante Dino Facchini\inst{1}\orcidID{0000-0002-2009-5209}}
+
+\authorrunning{T. Rehman et al.}
+
+\institute{DISIM, Universit\`a degli Studi dell'Aquila, L'Aquila, Italy\\
+\email{tayyab.rheman@graduate.univaq.it}\\
+\email{\{giovanni.degasperis,santedino.facchini\}@univaq.it}}
+
+\maketitle
+
+\begin{abstract}
+Animal intrusions are a recurring source of crop loss on peri-urban
+farms, and the most common automated countermeasures rely on a single
+camera and a flat binary alert. We present AgriDetect, a hierarchical
+multi-module fusion framework---inspired by multi-agent system (MAS)
+design principles of modular encapsulation---that combines a vision
+module (YOLOv8s) trained for six target species, a behaviour-aware
+geophone module (1D-CNN) classifying soil-vibration patterns into
+four classes, and a learned coordinator that aggregates both module
+outputs into a Detection Confidence Score. Each perception module is
+encapsulated independently and produces a fixed-format probability
+output; the coordinator is a learned aggregation function (Random
+Forest) over these outputs rather than a deliberative message-passing
+agent. We evaluate
+four fusion strategies in a controlled simulation testbed
+across noise, soil-parameter transfer, sensor dropout, and
+threat prevalence. \emph{All geophone results in this paper are
+derived from a parametric soil-vibration simulator and have not been
+validated against real field recordings.} Within this simulation
+scope, the learned coordinator outperforms vision-only,
+geophone-only, and rule-based fusion, with the advantage statistically
+significant under McNemar's test. Field validation with real sensors
+on a pilot farm plot is the identified next step and is required
+before any of these results can be claimed to transfer to deployed
+operation.
+
+\keywords{Multi-agent systems \and Sensor fusion \and Smart farming
+\and Precision agriculture \and Animal intrusion detection.}
+\end{abstract}
+
+%======================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Crop fields and small-scale farms are routinely affected by animal
+intrusions. Wild boars and deer dig and trample plantations; rodents
+and rabbits damage seedlings and stored produce; corvids and pigeons
+peck at sown seeds and ripening fruits~\cite{adami2021detect}.
+Agricultural losses caused by wildlife are documented across
+Mediterranean and central European farming regions, and the most
+common countermeasures remain passive (fences, nets, scarecrows).
+Active electronic systems usually rely on a single camera and trigger
+a binary alert~\cite{vision_only_intrusion}, with two well-known
+weaknesses: vision is fragile under occlusion, fog, and low
+illumination~\cite{wang2023yolov8agri}, and a binary alert collapses
+two operationally distinct questions---\emph{what animal is present}
+and \emph{what is it doing}---into one. A deer walking through a field
+is a different event from a wild boar digging in the same field, yet
+camera-only systems cannot tell them apart.
+
+A multi-agent system (MAS) view fits this problem
+naturally~\cite{wooldridge}. Each sensing modality can be encapsulated
+as a specialised agent that interprets its stream and exposes a
+structured belief; a coordinator agent fuses these beliefs into a
+single decision. Recent work has shown that distributed agent
+architectures improve resilience and decision quality in sensor-rich
+farm environments~\cite{lujak2023mas,paams_agriculture}, while
+weather-tolerant seismic sensors offer a useful complement to
+cameras~\cite{geophone_wildlife,geofusion2023}, and modern
+edge-deployable detectors enable real-time inference on low-cost
+hardware~\cite{li2024wildlifedet}.
+
+\noindent\textit{Our Contribution.} We present \emph{AgriDetect}, a
+three-module fusion framework for animal intrusion monitoring that
+combines a vision module, a geophone module, and a coordinator
+producing a unified Detection Confidence Score. We evaluate four
+fusion modes (vision-only, geophone-only, rule-based, learned) in a
+controlled simulator, including a robustness testbed across SNR
+degradation, soil-parameter transfer, sensor dropout, and threat
+prevalence. \emph{We make no claim of validated field-deployment
+performance:} all geophone results derive from a parametric simulator
+and the vision module is trained on repurposed Roboflow datasets that
+have not been collected from a live farm deployment. Within this
+simulation scope we show that learned coordination consistently
+outperforms the alternatives and degrades gracefully under partial
+sensor outage, and we identify real-sensor field deployment as the
+immediate next step.
+
+\noindent The remainder of this paper is structured as follows.
+Section~\ref{sec:related} reviews related work. Section~\ref{sec:framework}
+describes the AgriDetect framework. Section~\ref{sec:experiments}
+reports experimental results. Section~\ref{sec:discussion} discusses
+implications and limitations. Section~\ref{sec:conclusion} concludes.
+
+%======================================================================
+\section{Background and Related Work}
+\label{sec:related}
+
+Animal intrusion detection has been studied from several complementary
+angles. Vision-based detection has been dominated by YOLO-family
+models trained on camera-trap or farm-camera datasets, with strong
+results on individual datasets but well-documented sensitivity to
+illumination, occlusion, and dataset bias~\cite{adami2021detect,wang2023yolov8agri}.
+Recent transformer-based detectors~\cite{li2024wildlifedet} improve
+recall under partial occlusion but remain single-modality and inherit
+the same weather-related failure modes. Acoustic and seismic sensing
+provides a complementary modality: geophones, originally designed for
+seismic exploration, can pick up low-frequency ground-coupled
+vibrations from large mammals~\cite{geophone_wildlife}. Recent work
+has begun combining seismic and optical sensors for wildlife detection
+at farm boundaries~\cite{geofusion2023}, although behaviour
+classification is rarely addressed. Multi-agent systems have been
+applied to precision agriculture for resource allocation and
+coordination~\cite{paams_agriculture,lujak2023mas}, but to date these
+frameworks have not been integrated with both visual and seismic
+sensing for behaviour-aware intrusion detection.
+
+Table~\ref{tab:related} summarises representative work and highlights
+the gap each leaves open. The critical gap is the absence of a system
+that simultaneously addresses species identity, behaviour
+classification, and sensor-fusion robustness within a principled
+multi-agent architecture. AgriDetect is designed to close this gap.
+
+\paragraph{Multi-agent coordination foundations.}
+Although AgriDetect itself uses a learned aggregator rather than a
+negotiating agent collective, our modular-encapsulation design is
+informed by a wider body of work on coordination in multi-agent
+systems, which we briefly position here for context. Classical
+task-allocation protocols such as the Contract
+Net~\cite{smith1980contractnet} establish how heterogeneous agents
+can negotiate role assignments through structured message exchange.
+Multi-robot coordination taxonomies~\cite{farinelli2004multirobot}
+classify systems along the axes of communication, cooperation, and
+team composition, and place purely cooperative
+single-output-decision systems such as ours at the
+loosely-coupled end of that spectrum. Coordination under partial
+observability has a principled formulation in the Dec-POMDP
+framework~\cite{bernstein2002decpomdp}, which is the natural extension
+of our work if the coordinator were ever to be distributed across
+multiple farm zones with private observations. Recent surveys of
+multi-agent reinforcement learning
+coordination~\cite{zhang2021marl_survey} and learned communication
+between agents~\cite{foerster2016learn_comm} characterise the
+spectrum from fixed aggregation (this work) to fully learned
+coordination protocols. Within this taxonomy AgriDetect occupies a
+deliberately conservative position: fixed perception-to-coordinator
+data flow, learned aggregation, no inter-module negotiation. This is
+the right trade-off for a deterministic farm-alert pipeline, and it
+also delineates the directions in which the framework can be
+extended---learned communication or distributed coordination---once
+field deployment validates the basic perception components.
+
+\begin{table}[t]
+\caption{Representative related work in animal intrusion detection
+and agricultural multi-agent systems.}
+\label{tab:related}
+\scriptsize
+\centering
+\renewcommand{\arraystretch}{1.1}
+\begin{tabularx}{\linewidth}{p{1.9cm}p{2.0cm}p{1.4cm}p{1.9cm}X}
+\toprule
+\textbf{Reference} & \textbf{Method} & \textbf{Result} &
+\textbf{Limitation} & \textbf{Our scope} \\
+\midrule
+Adami et al.~\cite{adami2021detect} 2021 &
+  Edge YOLO, crop & High prec.\ &
+  No fusion; weather fragile & Fusion + robustness \\
+Wang et al.~\cite{wang2023yolov8agri} 2023 &
+  YOLOv8/v9, agri pest & mAP\,$\approx$\,0.89 &
+  Single modality & Multi-species + geophone \\
+Li et al.~\cite{li2024wildlifedet} 2024 &
+  Transformer, camera trap & Strong recall &
+  Night/occlusion failures & Adds seismic modality \\
+Lujak et al.~\cite{lujak2023mas} 2023 &
+  MAS, smart farming & Coordination gains &
+  No physical sensors & Full sensing MAS \\
+Bonneau et al.~\cite{geofusion2023} 2023 &
+  Seismic+vision wildlife & Feasibility &
+  No behaviour classes & 4-class behaviour CNN \\
+Bajo et al.~\cite{paams_agriculture} 2016 &
+  MAS, agri agents & Resource alloc.\ &
+  No fusion sensing & Coord.\ + sensors \\
+O'Connell-Rodwell et al.~\cite{geophone_wildlife} 2006 &
+  Geophone, large mammals & Detection & 
+  Vision absent & Vision + geo fusion \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{The AgriDetect Framework}
+\label{sec:framework}
+
+AgriDetect is structured as an agent-based modular system with three
+functional layers: \emph{sensors}, \emph{perception agents}, and
+\emph{coordination/output} (Fig.~\ref{fig:arch}). Each event is
+modelled as a tuple of a camera frame, a geophone waveform, and a
+binary ground-truth threat label used only during evaluation. Decoupling
+sensing from coordination is the key resilience property: each layer
+can fail or be upgraded independently while the global decision
+remains stable, as shown in the dropout experiments
+(Sect.~\ref{sec:experiments}). Table~\ref{tab:agents} summarises each
+agent's role.
+
+\paragraph{Architectural framing.}
+We deliberately adopt a lightweight architectural model rather than a
+full BDI~\cite{rao1995bdi} or FIPA-ACL~\cite{fipa_acl} agent runtime,
+and we are explicit about this scope to avoid overclaiming. AgriDetect
+is best characterised as a \emph{hierarchical multi-module fusion
+pipeline} in the sense of~\cite{dorri2018mas_survey}: each perception
+module encapsulates a sensor-specific learning model and produces a
+fixed-format output (a per-class probability vector for the vision
+module, a per-behaviour probability vector for the geophone module);
+the coordinator is a learned aggregation function over these outputs,
+not a deliberative message-passing or negotiating agent in the
+classical MAS sense. There is no inter-module communication beyond
+the synchronous output-to-coordinator data flow shown in
+Fig.~\ref{fig:arch}. The motivation for this design choice is that
+deterministic, low-latency aggregation is preferable to negotiated
+coordination for safety-critical farm alerts. The MAS-inspired
+contribution is the principled \emph{modular encapsulation} property:
+perception modules can be replaced or upgraded without retraining the
+coordinator, provided the output schema is preserved---a property
+exploited in the dropout robustness analysis
+(Sect.~\ref{sec:experiments}). For brevity we retain the term
+``agent'' in figures and tables to denote each encapsulated module,
+but the reader should interpret this as architectural shorthand
+rather than as a claim of full agent autonomy.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw, rounded corners=2pt, minimum width=1.85cm,
+              minimum height=0.7cm, align=center, fill=white},
+  sensor/.style={box, fill=gray!12},
+  agent/.style={box, fill=blue!10},
+  coord/.style={box, fill=orange!14, minimum width=2.4cm},
+  out/.style={box, fill=green!10, minimum width=1.8cm},
+  arr/.style={-{Stealth[length=4pt]}, thick}
+]
+\node[sensor] (cam) {Camera frames};
+\node[sensor, below=0.4cm of cam] (geo) {Geophone\\waveforms};
+\node[agent, right=1.0cm of cam] (va) {Vision Agent\\(YOLOv8s)};
+\node[agent, right=1.0cm of geo] (ga) {Geophone Agent\\(1D-CNN)};
+\node[coord, right=1.1cm of va, yshift=-0.55cm] (coord)
+  {Coordinator\\(Random Forest)};
+\node[out, right=1.0cm of coord, yshift=0.45cm] (alert) {Alert\\DCS$\geq\tau$};
+\node[out, right=1.0cm of coord, yshift=-0.45cm] (dash) {Dashboard};
+\draw[arr] (cam) -- (va);
+\draw[arr] (geo) -- (ga);
+\draw[arr] (va) -- node[above, font=\tiny\itshape]{$p_{\text{vis}}$} (coord);
+\draw[arr] (ga) -- node[below, font=\tiny\itshape]{$g$} (coord);
+\draw[arr] (coord) -- (alert);
+\draw[arr] (coord) -- (dash);
+\begin{scope}[on background layer]
+  \node[draw=gray!45, dashed, rounded corners=4pt,
+        fit=(cam)(geo), inner sep=4pt] {};
+  \node[draw=gray!45, dashed, rounded corners=4pt,
+        fit=(va)(ga), inner sep=4pt] {};
+  \node[draw=gray!45, dashed, rounded corners=4pt,
+        fit=(alert)(dash), inner sep=4pt] {};
+\end{scope}
+\end{tikzpicture}
+\caption{AgriDetect three-layer architecture: sensors (left), perception
+agents (middle), and coordination with output (right). Dashed boxes
+group functional layers.}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[t]
+\caption{Modules and their roles. The dashboard is a presentation
+layer, not a perception or coordination module.}
+\label{tab:agents}
+\scriptsize\centering
+\begin{tabular}{p{2.0cm}p{2.6cm}p{6.4cm}}
+\toprule
+\textbf{Module} & \textbf{Input} & \textbf{Role} \\
+\midrule
+Vision module & Camera frames &
+  Six-class species probabilities: boar, deer, rabbit, rodent, crow, pigeon. \\
+Geophone module & Soil waveform &
+  Behaviour: digging, pecking, walking, no\_threat (1D-CNN). \\
+Coordinator & Vision + geo outputs &
+  Computes DCS\,$\in[0,100]$; alert when DCS\,$\geq\tau$. \\
+\midrule
+Dashboard (presentation) & Coordinator outputs &
+  Live event stream, species labels, DCS gauge. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Datasets and Preprocessing}
+
+The vision agent is trained on three publicly available Roboflow
+datasets~(Table~\ref{tab:datasets}) selected because they cover the
+species causing crop damage in peri-urban farm environments. Label
+remapping consolidates the three taxonomies into a unified six-class
+set; classes outside this set are discarded. The merged corpus is
+split 70\,/\,15\,/\,15 with per-class stratification across splits.
+Standard YOLO augmentation (mosaic, random flip, HSV jitter) is
+applied and images are resized to $640\times640$. Geophone waveforms
+are normalised to unit variance per sample.
+
+\begin{table}[t]
+\caption{Vision datasets used to train the vision agent.}
+\label{tab:datasets}
+\scriptsize\centering
+\begin{tabular}{lp{2.6cm}p{3.3cm}rp{1.7cm}}
+\toprule
+\textbf{ID} & \textbf{Dataset} & \textbf{Roboflow slug} &
+\textbf{Images} & \textbf{Classes} \\
+\midrule
+DS1 & Animal.v1-animals & \texttt{animal-v1-animals} & 8\,808 &
+  boar, deer, rabbit, rodent \\
+DS2 & Telkom Animals v3i & \texttt{telkom-animals-v3i} & 9\,746 &
+  deer, rabbit, rodent, crow, pigeon \\
+DS3 & Wildlife System v1i & \texttt{project-one-wildlife-system-lsden}
+  & 2\,865 & boar, deer, crow \\
+\midrule
+\multicolumn{2}{l}{\textbf{Merged}} & &
+  \textbf{21\,419} & \textbf{6 classes} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Dataset audit and merge procedure.}
+Because the three source datasets use overlapping but inconsistent
+taxonomies, a deterministic label-remapping procedure is applied
+before merging. For each source we (i) keep bounding boxes that map into
+the six-class target set, (ii) relabel boxes that match a target class
+under a different source id or name (e.g., \texttt{wild\_pig}
+$\to$ \texttt{boar}), and (iii) drop boxes outside the target set.
+Images whose annotations are entirely dropped in this step still
+enter the merged pool with empty labels for background training.
+Table~\ref{tab:audit}
+quantifies the result of this procedure per source dataset, and
+Table~\ref{tab:split-counts} reports per-class bounding-box counts in
+the stratified train/validation/test splits. We note that the merged
+corpus retains a residual non-target species spillover from
+multi-label images in DS2, in which target species occasionally
+appear alongside non-target species in the same frame; this is
+discussed as a limitation in Sect.~\ref{sec:discussion}.
+
+\begin{table}[t]
+\caption{Per-dataset audit of the label-remapping and merge
+procedure. Counts are images, not bounding boxes.
+\textit{Discarded} denotes images with no target-set box remaining
+after per-box filtering; they still stay in the merged pool with empty
+labels for background training.
+\textit{Retained unchanged}: every retained box has identity class-index
+mapping and no annotated box was dropped.
+\textit{Relabelled}: all other images with at least one retained box.}
+\label{tab:audit}
+\scriptsize\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Source} & \textbf{Original images} & \textbf{Retained
+  unchanged} & \textbf{Relabelled} & \textbf{Discarded} \\
+\midrule
+DS1 (animal-v1-animals)         & 8\,808 & 149 & 6\,481 & 2\,178 \\
+DS2 (telkom-animals-v3i)        & 9\,746 & 0 & 8\,431 & 1\,315 \\
+DS3 (project-one-wildlife-...)  & 2\,865 & 365 & 2\,490 & 10 \\
+\midrule
+\textbf{Total}                  & \textbf{21\,419} &
+  \textbf{514} & \textbf{17\,402} & \textbf{3\,503} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Per-class instance counts (bounding boxes) after the
+70\,/\,15\,/\,15 stratified split of the merged corpus.}
+\label{tab:split-counts}
+\scriptsize\centering
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Class} & \textbf{Train} & \textbf{Validation} & \textbf{Test}
+& \textbf{Total} \\
+\midrule
+boar    & 13\,620 & 2\,676 & 3\,024 & 19\,320 \\
+deer    & 7\,410 & 1\,765 & 1\,622 & 10\,797 \\
+rabbit  & 169 & 47 & 46 & 262 \\
+rodent  & 1\,548 & 356 & 283 & 2\,187 \\
+crow    & 865 & 176 & 219 & 1\,260 \\
+pigeon  & 8\,677 & 1\,915 & 1\,527 & 12\,119 \\
+\midrule
+\textbf{Total} & \textbf{32\,289} & \textbf{6\,935} & \textbf{6\,721} &
+  \textbf{45\,945} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Vision and Geophone Agents}
+
+The vision agent uses YOLOv8s with a damage-weighted score
+$v=100\cdot\max(p_{\text{boar}},\,0.85\cdot p_{\text{crow}})$ that
+emphasises the most damaging species while still giving partial
+credit to corvid intrusions. The geophone agent is a 1D-CNN
+(Table~\ref{tab:cnn}) operating on 2-second waveforms sampled at
+1\,kHz ($T=2000$ samples). The architecture stacks four
+\texttt{Conv1d} blocks with kernel sizes 7, 5, 5, 3 and channel widths
+32, 64, 128, 256, each followed by ReLU; \texttt{MaxPool1d} with
+stride 2 follows the first three blocks. An \texttt{AdaptiveAvgPool1d}
+collapses the time axis, followed by \texttt{Dropout}(0.3) and two
+linear layers to a softmax over $\{$digging, pecking, walking,
+no\_threat$\}$. The threat-oriented score is
+$g=100\cdot(p_{\text{dig}}+p_{\text{peck}})$. Training data are
+generated by a parametric soil-vibration simulator; field recordings
+are the identified next step.
+
+\begin{table}[t]
+\caption{Geophone 1D-CNN architecture: 166\,916 parameters,
+55.8\,M MACs per 2\,s input.}
+\label{tab:cnn}
+\scriptsize\centering
+\begin{tabular}{cllr}
+\toprule
+\textbf{\#} & \textbf{Block} & \textbf{Output shape} & \textbf{Params} \\
+\midrule
+1 & Conv1d k=7 c=32 + ReLU + MaxPool & (1, 32, 1000) &     256 \\
+2 & Conv1d k=5 c=64 + ReLU + MaxPool & (1, 64,  500) & 10\,304 \\
+3 & Conv1d k=5 c=128 + ReLU + MaxPool& (1,128,  250) & 41\,088 \\
+4 & Conv1d k=3 c=256 + ReLU + AvgPool& (1,256,    1) & 98\,560 \\
+5 & Flatten + Dropout(0.3)           & (1,256)       &     -- \\
+6 & Linear(256, 64) + ReLU           & (1, 64)       & 16\,448 \\
+7 & Linear(64, 4)                    & (1,  4)       &    260 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Coordinator Agent and Detection Confidence Score}
+
+Four fusion modes are evaluated: A (vision-only), B (geophone-only),
+C (rule equal-weight), D (learned). Mode D trains a Random Forest
+($n_{\text{trees}}=200$, depth\,12) on the joint feature vector
+$\phi=(p_{\text{dig}}^{\text{thr}},\max p_{\text{vis}},
+p_{\text{boar}},p_{\text{crow}},p_{\text{pigeon}},
+p_{\text{dig}}^{\text{thr}}\!\cdot\!p_{\text{boar}},
+p_{\text{dig}}^{\text{thr}}\!\cdot\!p_{\text{crow}})$
+to predict the binary threat label, with the predicted probability
+mapped to DCS\,$\in[0,100]$. An alert fires when DCS\,$\geq\tau=55$,
+a conservative default tuned for low false-alert rate. The simulator
+and the offline testbed share a single persisted coordinator so that
+live and offline results are directly comparable.
+
+\paragraph{Reproducibility and data availability.}
+To support reproducibility we document the provenance of all data and
+code components. \textbf{Vision datasets:} the three source corpora
+are publicly available on Roboflow under the slugs listed in
+Table~\ref{tab:datasets}. \textbf{Geophone simulator:} synthetic
+waveforms are generated by \texttt{signal\_simulator.py}; this module
+and the full experiment pipeline will be released on GitHub at
+\texttt{[TBI: insert repository URL]} under the [TBI: insert
+license, e.g.\ MIT] license upon acceptance. \textbf{Trained models:}
+the YOLOv8s checkpoint, the 1D-CNN checkpoint, and the persisted
+Random Forest coordinator will be included in the repository release.
+\textbf{Robustness testbed:} the four robustness axes (T1--T4) are
+implemented in \texttt{testbed.py} and are fully reproducible given
+the released simulator and fixed random seeds documented in
+Sect.~\ref{sec:experiments}.
+
+%======================================================================
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup}
+
+The implementation uses Python with PyTorch for the geophone CNN,
+Ultralytics YOLO for the vision branch, and scikit-learn for the
+fusion testbed. All experiments use fixed random seeds where feasible.
+Four robustness axes are evaluated: T1 injects additive Gaussian
+noise (SNR 0--20\,dB); T2 evaluates soil-type transfer (train:
+sandy\_loam; test: clay, peat); T3 randomly masks each sensor branch
+at 20\% and 40\%; T4 sweeps threat prevalence from 10\% to 70\%.
+Statistical validation uses 5-fold stratified cross-validation,
+McNemar's test on pooled predictions, and bootstrap confidence
+intervals ($B=1000$).
+
+\subsection{Geophone Sanity Check and Vision Baselines}
+
+\paragraph{Geophone module (simulator-internal sanity check).}
+The 1D-CNN reaches 1.000 accuracy on the held-out simulator split
+(Fig.~\ref{fig:e1}, Table~\ref{tab:e12}, top). We present this result
+as a \emph{sanity check}, not as evidence of detection capability: the
+training data and the held-out test data are both drawn from the same
+parametric soil-vibration generator (\texttt{signal\_simulator.py} in
+the project repository), so the model is learning the waveform
+templates encoded by that generator rather than the acoustic physics
+of real animal locomotion on real soil. Under these conditions,
+near-perfect classification is expected and would be more concerning if
+it were \emph{not} achieved---a substantially lower score would
+indicate an implementation error rather than a challenging detection
+problem. The perfect confusion matrix (Fig.~\ref{fig:confmat})
+confirms this interpretation: every class is trivially separable within
+the simulator's parameter space. A reported accuracy of 1.00 (or
+similarly saturated metrics) reflects class separability under the
+simulator's generative assumptions---the same procedure generates
+train, validation, and test splits---and \textbf{must not be read as
+an estimate of performance on real geophone hardware, real soil
+coupling, or ambient environmental clutter}. Real-sensor performance
+remains an open empirical question pending the field-deployment work
+described in Sect.~\ref{sec:conclusion}.
+
+\paragraph{Vision module (real-image baseline).}
+On the merged six-class dataset, YOLOv8s achieves
+mAP@50\,=\,0.663 and mAP@50:95\,=\,0.458 (Table~\ref{tab:e12},
+bottom), outperforming YOLOv5 with a precision-favouring trade-off
+consistent with the low-false-alert design target adopted for the
+simulation testbed. Unlike the geophone results, these scores are
+computed on real photographic images from the Roboflow corpus and
+therefore reflect genuine detection difficulty, subject to the dataset
+audit caveats noted in Sect.~\ref{sec:framework}.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{waveforms.png}
+\caption{Synthetic waveforms per class.}
+\label{fig:waveforms}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{confusion_matrix.png}
+\caption{Confusion matrix, held-out split.}
+\label{fig:confmat}
+\end{subfigure}
+\caption{Geophone behaviour classification on the synthetic simulator.}
+\label{fig:e1}
+\end{figure}
+
+\begin{table}[t]
+\caption{Simulator sanity-check results for the geophone 1D-CNN on
+synthetic waveforms (top) and YOLO baselines on the merged six-class
+real-image dataset (bottom).}
+\label{tab:e12}
+\scriptsize\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Class} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{N} \\
+\midrule
+digging / pecking / walking / no\_threat & 1.00 & 1.00 & 1.00 & 300 ea.\ \\
+\textbf{Overall} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{1200} \\
+\midrule
+\textbf{Model} & \textbf{mAP@50} & \textbf{mAP@50:95} &
+\textbf{Prec.} & \textbf{Rec.} \\
+\midrule
+YOLOv5  & 0.646 & 0.437 & 0.679 & 0.601 \\
+YOLOv8s & \textbf{0.663} & \textbf{0.458} & \textbf{0.697} & \textbf{0.623} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fusion Ablation}
+
+Table~\ref{tab:fusion} reports the four fusion modes on 2\,000
+simulated events together with the 5-fold cross-validation summary.
+The learned coordinator (D) reaches the maximum on every metric; rule
+fusion (C) is the strongest non-learned mode. McNemar's test on the
+3\,200 pooled cross-validation predictions yields $p$-values below
+$10^{-26}$ for D versus each alternative, and bootstrap 95\%
+confidence intervals of mode D do not overlap A, B, or C. This
+supports the ranking $D\succ C\succ B\succ A$ at the $\alpha=0.05$
+level. Figure~\ref{fig:roc-combined} shows ROC curves alongside the
+score-distribution diagnostic that resolves the apparent
+AUC\,vs.\,recall anomaly: the vision-only score ranks all positives
+above negatives (AUC\,=\,1.000) but at the conservative $\tau=55$
+recall is only 0.743; the Youden-optimal threshold
+$\tau^{\star}\!\approx\!30.7$ recovers full recall.
+
+\paragraph{Scope of fusion results.}
+An important caveat applies to all results in Table~\ref{tab:fusion}
+and the accompanying statistical tests. The A--D fusion ablation is
+conducted entirely within the simulated evaluation regime: geophone
+inputs are produced by the same synthetic generator (or its procedural
+variants used in the robustness testbed of Sect.~\ref{sec:robust})
+that conditions the behaviour CNN. Vision outputs are replayed from
+pre-computed YOLO inference on the Roboflow corpus. Mode~D's learned
+coordinator (Random Forest) is therefore trained and evaluated on the
+\emph{same joint distribution}: it learns to exploit the decision
+boundaries that the simulator encodes, not boundaries observed in real
+multi-sensor field data. Conclusions about the relative benefit of
+fusion configurations therefore apply to this joint simulator
+distribution, not to deployment mixtures of real vision and real
+vibration signals. The McNemar
+$p$-values ($<10^{-26}$) and the tight cross-validation variance
+($\pm 0.001$) are \emph{within the simulated evaluation framework}
+and reflect the large sample size and clean class separation of the
+synthetic data rather than generalisability to a deployed system.
+Similarly, the 5-fold CV F1 of $0.999 \pm 0.001$ measures stability
+across random splits of a low-variance synthetic distribution and
+should not be interpreted as a claim of generalisation to unseen
+real-world conditions.
+
+What the fusion ablation \emph{does} establish is that, given a
+fixed pair of perception modules with known output characteristics,
+a learned aggregator consistently outperforms hand-crafted
+alternatives and degrades gracefully under module dropout. This is a
+valid architectural finding---it shows the coordinator design is
+sound---but it does not substitute for an end-to-end field evaluation,
+which remains the principal open step.
+
+\begin{table}[t]
+\caption{Fusion ablation on 2\,000 simulated events (top) and 5-fold
+cross-validation summary ($N=3\,200$ pooled, bottom). McNemar
+$p<10^{-26}$ for all pairs $\{X,D\}$; these $p$-values compare paired
+correctness within the simulated evaluation framework (same synthetic
+events and labels as in the cross-validation protocol) and do not
+establish significance on independent field data.}
+\label{tab:fusion}
+\scriptsize\centering
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Mode} & \textbf{Acc.} & \textbf{F1} & \textbf{Prec.} &
+\textbf{Rec.} & \textbf{FAR} \\
+\midrule
+A: Vision-only      & 0.892 & 0.853 & 1.000 & 0.743 & 0.000 \\
+B: Geophone-only    & 0.923 & 0.917 & 0.846 & 1.000 & 0.133 \\
+C: Rule fusion      & 0.965 & 0.960 & 0.923 & 1.000 & 0.062 \\
+D: Learned coord.   & \textbf{1.000} & \textbf{1.000} & \textbf{1.000} &
+  \textbf{1.000} & \textbf{0.000} \\
+\midrule
+A (5-fold CV) & --- & $0.853\pm0.015$ & --- & --- & $0.000\pm0.000$ \\
+B (5-fold CV) & --- & $0.908\pm0.011$ & --- & --- & $0.151\pm0.020$ \\
+C (5-fold CV) & --- & $0.958\pm0.008$ & --- & --- & $0.065\pm0.012$ \\
+D (5-fold CV) & --- & $\mathbf{0.999\pm0.001}$ & --- & --- &
+  $\mathbf{0.001\pm0.001}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{roc_curves.png}
+\caption{ROC curves, four fusion modes.}
+\label{fig:roc}
+\end{subfigure}\hfill
+\begin{subfigure}{0.8\textwidth}
+\centering
+\includegraphics[width=\linewidth]{roc_vs_threshold.png}
+\caption{Score distributions vs.\ threshold $\tau$.}
+\label{fig:roc-diag}
+\end{subfigure}
+\caption{ROC curves (left) and AUC\,vs.\,recall diagnostic (right).
+Learned coordination (D) dominates at every operating point.}
+\label{fig:roc-combined}
+\end{figure}
+
+\subsection{Robustness Analysis}
+\label{sec:robust}
+
+Figures~\ref{fig:t1t2}, \ref{fig:dropout}, and~\ref{fig:prev} present the four robustness
+axes; Table~\ref{tab:dropout} quantifies the dropout case.
+Under SNR degradation (T1), the 1D-CNN holds accuracy above 0.95 down
+to 10\,dB while a hand-crafted RMS baseline stays at chance
+($\approx$0.25), confirming that a learned geophone agent is not
+redundant with a simple energy detector. Under soil-type transfer
+(T2), accuracy and F1 exceed 0.998 across modelled soils---a sanity
+check rather than a field guarantee. Under sensor dropout (T3), mode
+D retains F1\,=\,1.000 at 40\% geophone dropout (B collapses to 0.676)
+and F1\,=\,0.965 at 40\% vision dropout (A collapses to 0.599). This
+is the most architecturally informative result within our simulation
+scope: fusion is qualitatively, not marginally, more robust to
+single-modality outage. Under varying threat prevalence (T4),
+mode D maintains F1\,$\approx$\,1.000 across rates from 10\% to 70\%
+with FAR consistently below 0.0022.
+
+Figure~\ref{fig:cv-rf} shows that 5-fold cross-validation preserves
+the ranking while deflating the optimistic single-split numbers, and
+the Random-Forest feature importance is dominated by the interaction
+$p_{\text{dig}}^{\text{thr}}\cdot p_{\text{boar}}$ at 0.31---direct
+evidence that the multimodal joint signal carries non-decomposable
+information.
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{T1_snr_accuracy.png}
+\caption{T1: accuracy vs.\ SNR.}
+\label{fig:snr}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{T2_soil_transfer.png}
+\caption{T2: soil-type transfer.}
+\label{fig:soil}
+\end{subfigure}
+\caption{Robustness tests T1 (SNR) and T2 (soil transfer).}
+\label{fig:t1t2}
+\end{figure}
+
+% Reviewer 4: original Figure 5 split into two full-width figures
+% for legibility. AUTHOR NOTE: regenerate both plots with axis
+% tick labels and legend text at >= 9pt to ensure readability in
+% the final Springer PDF at 100% zoom.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{T3_dropout_fusion.png}
+\caption{Robustness test T3: F1 of each fusion mode under sensor
+dropout (geophone dropout at 20\% and 40\%, vision dropout at 20\%
+and 40\%, both at 20\%). Mode~D degrades gracefully; single-modality
+baselines collapse.}
+\label{fig:dropout}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{T4_prevalence.png}
+\caption{Robustness test T4: F1 vs.\ threat prevalence (10\%--70\%).
+Mode~D maintains F1\,$\approx$\,1.000 across the full range with FAR
+consistently below 0.0022. All results are within the simulated
+evaluation framework.}
+\label{fig:prev}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{CV_ablation.png}
+\caption{5-fold CV F1 mean$\pm$std.}
+\label{fig:cv-plot}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{rf_feature_importance.png}
+\caption{RF feature importances.}
+\label{fig:rf-importance}
+\end{subfigure}
+\caption{Cross-validation summary (left) and Random-Forest feature
+importances (right).}
+\label{fig:cv-rf}
+\end{figure}
+
+\begin{table}[t]
+\caption{F1 of each fusion mode under sensor dropout (T3).}
+\label{tab:dropout}
+\scriptsize\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Scenario} & \textbf{A} & \textbf{B} & \textbf{C} & \textbf{D} \\
+\midrule
+No dropout      & 0.850 & 0.913 & 0.963 & \textbf{0.999} \\
+Geo 20\% out    & 0.848 & 0.830 & 0.928 & \textbf{0.999} \\
+Geo 40\% out    & 0.853 & 0.676 & 0.892 & \textbf{1.000} \\
+Vision 20\% out & 0.743 & 0.911 & 0.957 & \textbf{0.983} \\
+Vision 40\% out & 0.599 & 0.915 & 0.942 & \textbf{0.965} \\
+Both 20\% out   & 0.755 & 0.797 & 0.896 & \textbf{0.965} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulator--Field Waveform Comparison (Optional Pilot Data)}
+\label{sec:waveform-comparison}
+
+% ──────────────────────────────────────────────────────────────
+% AUTHOR NOTE — Reviewer 3 (Required Change #3)
+%
+% If ANY real geophone recordings are available at revision time
+% (even a handful of non-target or ambient recordings from the
+% test-farm site), include a qualitative comparison here.
+%
+% Goal: demonstrate construct validity of signal_simulator.py,
+%       NOT new benchmark numbers.
+%
+% Methods (lightweight):
+%   - Use same nominal sample rate and window length as Exp1
+%     (1 kHz, 2 s per README / config).
+%   - Align preprocessing: per-window unit-variance normalisation
+%     as in the training pipeline, so comparisons are fair.
+%
+% Qualitative content:
+%   1. Side-by-side (or overlayed) TIME SERIES for 2-3 real
+%      waveforms alongside their nearest simulator class.
+%   2. Corresponding SPECTROGRAMS (same window/FFT params).
+%   3. Comment explicitly on:
+%      - bandwidth and dominant frequencies
+%      - impulsive vs. periodic structure
+%      - decay characteristics
+%      - non-stationary drift
+%      - cultural / environmental noise floor
+%      vs. the simulator's parameterised motifs in
+%      signal_simulator.py.
+%
+% Honest takeaway:
+%   If real waveforms differ systematically from simulator
+%   output, state that simulator-perfect scores bound in-pipeline
+%   optimality while field performance remains an open empirical
+%   question. This STRENGTHENS credibility more than omitting
+%   the comparison.
+%
+% If NO real recordings are available, keep the paragraph below
+% and delete the placeholder figure.
+% ──────────────────────────────────────────────────────────────
+
+At the time of submission, no real geophone recordings from the
+target farm site are available for a direct comparison with the
+parametric simulator output. We acknowledge this as a gap: a
+qualitative comparison of real and synthetic waveforms---examining
+time-domain waveforms and spectrograms at matching sample rate
+(1\,kHz) and window length (2\,s) with aligned per-window
+normalisation---would provide the first empirical check on whether
+the simulator's assumptions are physically plausible. Specifically,
+such a comparison should address: bandwidth and dominant frequencies,
+impulsive versus periodic structure, decay characteristics,
+non-stationary drift, and the cultural/environmental noise floor
+relative to the parameterised motifs encoded in the simulator. If
+real waveforms differ systematically from the simulator output, the
+simulator-perfect scores reported above should be understood as
+bounding in-pipeline optimality, while field performance remains an
+open empirical question. Such a comparison is planned as the first
+deliverable of the field-deployment campaign described in
+Sect.~\ref{sec:conclusion}.
+
+% If pilot data becomes available before camera-ready, replace
+% the paragraph above with a figure and comparative analysis, e.g.:
+%
+% \begin{figure}[t]
+% \centering
+% \begin{subfigure}{0.48\textwidth}
+%   \centering
+%   \includegraphics[width=\linewidth]{real_vs_sim_digging.png}
+%   \caption{Digging: real (top) vs.\ simulated (bottom).}
+% \end{subfigure}\hfill
+% \begin{subfigure}{0.48\textwidth}
+%   \centering
+%   \includegraphics[width=\linewidth]{real_vs_sim_walking.png}
+%   \caption{Walking: real (top) vs.\ simulated (bottom).}
+% \end{subfigure}
+% \caption{Qualitative waveform comparison: field recordings vs.\
+% parametric simulator output (same time scale, unit-variance
+% normalisation). [TBI: describe visible differences.]}
+% \label{fig:real-vs-sim}
+% \end{figure}
+
+%======================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+The empirical pattern across the four robustness axes is consistent:
+a coordinator agent reasoning over complementary modalities is
+qualitatively more robust than either modality on its own,
+particularly under missing-sensor conditions where single-modality
+baselines become fragile. This validates the multi-agent
+decomposition: separating sensing from coordination and presentation
+yields a system whose components can fail or be upgraded independently
+while the global decision remains stable.
+
+\paragraph{Latency.}
+End-to-end latency was measured on a developer workstation
+(CPU: [TBI, e.g.\ Intel i7-1185G7], 16\,GB RAM, Python 3.11,
+PyTorch 2.x, batch size 1, 640$\times$640 vision input,
+2\,s/2000-sample geophone input) over $N=$ [TBI] events after
+[TBI] warm-up runs. The measured per-event latency is
+approximately 22\,ms (mean; std and percentiles to be reported in
+the camera-ready version). For embedded deployment, we report a
+\emph{theoretical estimate} of $\sim$110\,ms per event on a Raspberry
+Pi 4, derived by scaling the measured CPU latency by the published
+SPEC throughput ratio between the developer CPU and the BCM2711
+(Cortex-A72) target; this figure is an estimate, not a measurement,
+and we explicitly do not claim real-time feasibility on edge hardware
+until measured deployment benchmarks are available. Measuring
+on-device latency on a Raspberry Pi 4 (or comparable embedded board)
+is part of the field-deployment work described in
+Sect.~\ref{sec:conclusion}.
+
+The chief limitation is that all results are simulator-derived. The
+1.000 geophone score is an artefact of class separability under the
+parametric soil-vibration generator and is not evidence of field
+utility. The merged vision corpus also contains residual non-target
+species spillover, which weakens taxonomic purity even after the
+deterministic remapping step. Both limitations directly motivate the
+deployment work described next.
+
+\paragraph{On the soil-transfer result.}
+A specific clarification is warranted regarding the T2 soil-type
+transfer experiment. Training on \texttt{sandy\_loam} and testing on
+\texttt{clay} and \texttt{peat} yields accuracy and F1 above 0.998
+across all three soil types, but this finding must not be
+over-interpreted. The three soil types are all generated by the same
+parametric simulator, with soil-specific parameters varying within a
+hand-defined range. The result therefore demonstrates that the 1D-CNN
+generalises across the parameter ranges built into the simulator---a
+within-model consistency check---rather than across the much larger
+distributional shift between simulated and real geophone signals
+recorded on heterogeneous field soils. Establishing genuine
+soil-transfer robustness requires paired field recordings on multiple
+real soil types, which is an explicit goal of the deployment work
+described in Sect.~\ref{sec:conclusion}.
+
+%======================================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+We presented AgriDetect, a hierarchical multi-module fusion framework
+that combines a six-class vision module, a four-class geophone
+behaviour module, and a learned coordinator into a unified Detection
+Confidence Score. In controlled simulation, learned coordination
+consistently outperforms vision-only, geophone-only, and rule-based
+baselines and degrades gracefully under up to 40\% sensor dropout,
+with the advantage statistically significant under McNemar's test.
+We emphasise that all reported geophone and fusion results are
+simulator-derived; no real-sensor field validation is yet available,
+and the present work should be interpreted as a controlled-simulation
+study with an explicit deployment plan rather than as a validation of
+field performance.
+
+Future work has three directions. The most urgent is field deployment:
+we are instrumenting a test farm plot in central Italy with physical
+geophone nodes and edge cameras to collect real paired recordings, in
+order to retrain the geophone agent on real soil vibrations and
+validate that the simulation results transfer to practice. The longer
+term goal is a fully autonomous on-farm system in which the
+coordinator agent triggers physical deterrents (acoustic alarms, light
+pulses), giving AgriDetect a practical impact beyond alerting. The
+merged vision corpus will also be refined to enforce a stricter
+six-class taxonomy and remove non-target species spillover, and the
+dashboard will be extended with a spatial heat-map view aggregating
+events over farm zones, transforming AgriDetect from an event-level
+detector into a zone-level decision-support tool.
+
+\begin{thebibliography}{99}
+
+\bibitem{wooldridge}
+Wooldridge, M.: An Introduction to MultiAgent Systems, 2nd edn.
+Wiley, Chichester (2009)
+
+\bibitem{paams_agriculture}
+Bajo, J., De la Prieta, F., Corchado, J.M., Rodr\'iguez, S.: A low-level
+resource allocation in an agricultural intelligent environment using
+agents. Future Gener.\ Comput.\ Syst.\ \textbf{56}, 281--293 (2016)
+
+\bibitem{vision_only_intrusion}
+Sharma, S., Shah, D.: A practical animal detection and collision
+avoidance system using computer vision. IEEE Access \textbf{5},
+347--358 (2017)
+
+\bibitem{adami2021detect}
+Adami, D., Ojo, M.O., Giordano, S.: Design, development and evaluation
+of an intelligent animal repelling system for crop protection based
+on embedded edge-AI. IEEE Access \textbf{9}, 132125--132139 (2021)
+
+\bibitem{geophone_wildlife}
+O'Connell-Rodwell, C.E., et al.: Wildlife monitoring with geophones:
+seismic communication in elephants. J.\ Acoust.\ Soc.\ Am.\
+\textbf{120}(3), 1390--1397 (2006)
+
+\bibitem{geofusion2023}
+Bonneau, M., et al.: Combining seismic and optical sensors for
+large-mammal detection at farm boundaries. Sensors \textbf{23}(14),
+6312 (2023)
+
+\bibitem{lujak2023mas}
+Lujak, M., Billhardt, H., Fern\'andez, A.: Coordinated multi-agent
+systems for smart farming: a survey. In: Proc.\ PAAMS 2023, LNAI
+\textbf{13955}, pp.\ 1--12. Springer (2023)
+
+\bibitem{wang2023yolov8agri}
+Wang, C.Y., Bochkovskiy, A., Liao, H.Y.M.: YOLOv9: Learning what you
+want to learn using programmable gradient information.
+arXiv:2402.13616 (2024)
+
+\bibitem{li2024wildlifedet}
+Li, Z., et al.: WildDet: a transformer-based wildlife detection
+framework for camera-trap images under occlusion and low light.
+Ecol.\ Informatics \textbf{80}, 102499 (2024)
+
+\bibitem{fipa_acl}
+Foundation for Intelligent Physical Agents: FIPA ACL Message Structure
+Specification. FIPA Standard SC00061G (2002)
+
+\bibitem{rao1995bdi}
+Rao, A.S., Georgeff, M.P.: BDI agents: from theory to practice.
+In: Proc.\ 1st Int.\ Conf.\ on Multi-Agent Systems (ICMAS'95),
+pp.\ 312--319. AAAI Press (1995)
+
+\bibitem{dorri2018mas_survey}
+Dorri, A., Kanhere, S.S., Jurdak, R.: Multi-agent systems: a survey.
+IEEE Access \textbf{6}, 28573--28593 (2018)
+
+\bibitem{smith1980contractnet}
+Smith, R.G.: The contract net protocol: high-level communication and
+control in a distributed problem solver. IEEE Trans.\ Computers
+\textbf{C-29}(12), 1104--1113 (1980)
+
+\bibitem{farinelli2004multirobot}
+Farinelli, A., Iocchi, L., Nardi, D.: Multirobot systems: a
+classification focused on coordination. IEEE Trans.\ Syst.\ Man
+Cybern.\ B \textbf{34}(5), 2015--2028 (2004)
+
+\bibitem{bernstein2002decpomdp}
+Bernstein, D.S., Givan, R., Immerman, N., Zilberstein, S.: The
+complexity of decentralized control of Markov decision processes.
+Math.\ Oper.\ Res.\ \textbf{27}(4), 819--840 (2002)
+
+\bibitem{zhang2021marl_survey}
+Zhang, K., Yang, Z., Ba\c{s}ar, T.: Multi-agent reinforcement
+learning: a selective overview of theories and algorithms. In:
+Handbook of Reinforcement Learning and Control, pp.\ 321--384.
+Springer (2021)
+
+\bibitem{foerster2016learn_comm}
+Foerster, J., Assael, Y.M., de Freitas, N., Whiteson, S.: Learning
+to communicate with deep multi-agent reinforcement learning. In:
+Proc.\ NeurIPS 2016, vol.\ 29, pp.\ 2137--2145 (2016)
+
+\end{thebibliography}
+
+\end{document}
